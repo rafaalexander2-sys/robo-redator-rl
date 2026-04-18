@@ -1,0 +1,199 @@
+import { useState } from "react";
+
+export default function Chat({ onPostGerado }) {
+  const [mensagem, setMensagem] = useState("");
+  const [historico, setHistorico] = useState([]);
+  const [carregando, setCarregando] = useState(false);
+  const [processando, setProcessando] = useState(null);
+
+  async function enviar() {
+    if (!mensagem || carregando) return;
+    const texto = mensagem;
+    setMensagem("");
+    setCarregando(true);
+    const novo = [...historico, { tipo: "user", texto }];
+    setHistorico(novo);
+
+    try {
+      const response = await fetch("http://localhost:3001/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mensagem: texto })
+      });
+      const data = await response.json();
+      if (data.titulo && onPostGerado) onPostGerado(data.titulo);
+      setHistorico([...novo, { tipo: "bot", ...data }]);
+    } catch {
+      setHistorico([...novo, { tipo: "bot", html: "Erro ao conectar." }]);
+    }
+
+    setCarregando(false);
+  }
+
+  async function acao(post, rota) {
+    setProcessando(rota);
+    try {
+      const response = await fetch(`http://localhost:3001/api/${rota}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          titulo: post.titulo,
+          conteudo: post.html,
+          slug: post.slug,
+          categoria: post.categoria,
+          metaDescription: post.metaDescription,
+          palavraChave: post.palavraChave,
+          nomeBusca: post.nomeBusca
+        })
+      });
+      const data = await response.json();
+      if (data.sucesso) {
+        const msg = rota === "agendar"
+          ? `✅ Agendado para: ${data.agendadoPara}`
+          : `✅ Publicado! Ver em: ${data.url}`;
+        alert(msg);
+      } else {
+        alert(`❌ Erro: ${data.erro}`);
+      }
+    } catch {
+      alert("Erro ao processar.");
+    }
+    setProcessando(null);
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
+      <div style={{ padding: "28px 32px 16px", borderBottom: "1px solid #1e1e1e" }}>
+        <h2 style={{ fontFamily: "Georgia, serif", letterSpacing: 2, fontSize: 18, margin: 0, opacity: 0.9 }}>Recorteiro GPT</h2>
+      </div>
+
+      <div style={{ flex: 1, padding: "24px 32px", overflowY: "auto", display: "flex", flexDirection: "column", gap: 16, minHeight: 0 }}>
+        {historico.length === 0 && (
+          <div style={{ opacity: 0.3, fontSize: 14 }}>Cole uma URL ou tema para começar...</div>
+        )}
+
+        {historico.map((m, i) => (
+          <div key={i}>
+            {m.tipo === "user" && (
+              <div style={{
+                background: "#f5c518",
+                color: "#000",
+                padding: "10px 16px",
+                borderRadius: 12,
+                maxWidth: "70%",
+                fontSize: 14,
+                marginLeft: "auto",
+                wordBreak: "break-word"
+              }}>
+                {m.texto}
+              </div>
+            )}
+
+            {(m.tipo === "bot" || m.tipo === "post") && (
+              <div style={{ background: "#1a1a1a", borderRadius: 12, overflow: "hidden" }}>
+                {m.titulo && (
+                  <div style={{
+                    padding: "12px 16px",
+                    borderBottom: "1px solid #2a2a2a",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: 8
+                  }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ fontSize: 11, color: "#888", textTransform: "uppercase", letterSpacing: 1 }}>
+                        {m.categoria} · {m.palavraChave}
+                      </span>
+                      <p style={{ margin: "4px 0 0", fontSize: 14, fontWeight: "bold", wordBreak: "break-word" }}>
+                        {m.titulo}
+                      </p>
+                    </div>
+                    <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+                      <button
+                        onClick={() => acao(m, "agendar")}
+                        disabled={processando !== null}
+                        style={{
+                          background: "#1e1e1e",
+                          border: "1px solid #f5c518",
+                          padding: "8px 16px",
+                          borderRadius: 8,
+                          color: "#f5c518",
+                          fontWeight: "bold",
+                          cursor: "pointer",
+                          fontSize: 13
+                        }}
+                      >
+                        {processando === "agendar" ? "..." : "Agendar"}
+                      </button>
+                      <button
+                        onClick={() => acao(m, "publicar")}
+                        disabled={processando !== null}
+                        style={{
+                          background: "#f5c518",
+                          border: "none",
+                          padding: "8px 16px",
+                          borderRadius: 8,
+                          color: "#000",
+                          fontWeight: "bold",
+                          cursor: "pointer",
+                          fontSize: 13
+                        }}
+                      >
+                        {processando === "publicar" ? "..." : "Publicar agora"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                <div
+                  style={{ padding: "16px", fontSize: 14, lineHeight: 1.7, color: "#ddd" }}
+                  dangerouslySetInnerHTML={{ __html: m.html || m.texto || "Sem conteúdo" }}
+                />
+              </div>
+            )}
+          </div>
+        ))}
+
+        {carregando && (
+          <div style={{ opacity: 0.5, fontSize: 14 }}>Recorteiro está escrevendo...</div>
+        )}
+      </div>
+
+      <div style={{ padding: "16px 32px 24px", borderTop: "1px solid #1e1e1e", display: "flex", gap: 10 }}>
+        <input
+          value={mensagem}
+          onChange={(e) => setMensagem(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && enviar()}
+          placeholder="Cole uma URL ou tema..."
+          style={{
+            flex: 1,
+            padding: "14px 16px",
+            background: "#141414",
+            border: "1px solid #2a2a2a",
+            color: "#fff",
+            borderRadius: 10,
+            fontSize: 14,
+            outline: "none"
+          }}
+        />
+        <button
+          onClick={enviar}
+          disabled={carregando}
+          style={{
+            background: "#f5c518",
+            border: "none",
+            padding: "14px 22px",
+            borderRadius: 10,
+            color: "#000",
+            fontWeight: "bold",
+            cursor: "pointer",
+            fontSize: 14,
+            opacity: carregando ? 0.6 : 1
+          }}
+        >
+          {carregando ? "..." : "Enviar"}
+        </button>
+      </div>
+    </div>
+  );
+}
