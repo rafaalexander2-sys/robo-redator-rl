@@ -1,5 +1,7 @@
 import { useState, useEffect } from "react";
 
+const API = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+
 export default function Dashboard() {
   const [stats, setStats] = useState({
     publicadosHoje: 0,
@@ -15,7 +17,7 @@ export default function Dashboard() {
 
   async function buscarStats() {
     try {
-      const res = await fetch("http://localhost:3001/api/stats");
+      const res = await fetch(`${API}/api/stats`);
       const data = await res.json();
       setStats(data);
     } catch {}
