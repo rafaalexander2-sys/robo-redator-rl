@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
 import fetch from "node-fetch";
+import * as cheerio from "cheerio";
 import dotenv from "dotenv";
 
 dotenv.config();
@@ -27,6 +28,47 @@ const HORARIOS = [
   "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00",
   "22:00", "23:00", "00:00", "01:00", "02:00", "03:00"
 ];
+
+async function scraparURL(url) {
+  try {
+    console.log("🔍 Fazendo scraping de:", url);
+    const res = await fetch(url, {
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" }
+    });
+    const html = await res.text();
+    const $ = cheerio.load(html);
+
+    // Remove scripts, styles e elementos desnecessários
+    $("script, style, nav, footer, header, aside, .ads, .sidebar, .comments").remove();
+
+    // Pega o título
+    const titulo = $("h1").first().text().trim() || $("title").text().trim();
+
+    // Pega o conteúdo principal
+    let conteudo = "";
+    const seletores = ["article", ".post-content", ".entry-content", ".content", "main", ".article-body"];
+    
+    for (const seletor of seletores) {
+      if ($(seletor).length > 0) {
+        conteudo = $(seletor).text().trim();
+        break;
+      }
+    }
+
+    if (!conteudo) {
+      conteudo = $("body").text().trim();
+    }
+
+    // Limpar espaços extras
+    conteudo = conteudo.replace(/\s+/g, " ").substring(0, 8000);
+
+    console.log(`✅ Scraped: ${conteudo.length} caracteres`);
+    return { titulo, conteudo };
+  } catch (err) {
+    console.log("❌ Erro no scraping:", err.message);
+    return null;
+  }
+}
 
 async function buscarPostsExistentes(termo) {
   try {
@@ -117,7 +159,6 @@ async function proximoHorarioDisponivel() {
         return dataAmanha;
       }
     }
-
     return null;
   } catch {
     return null;
@@ -149,9 +190,16 @@ app.post("/api/chat", async (req, res) => {
   const { mensagem } = req.body;
   console.log("💬 Mensagem:", mensagem);
 
+  // Fazer scraping da URL
+  const conteudoOriginal = await scraparURL(mensagem);
+  
   const termoBusca = mensagem.split("/").pop().replace(/-/g, " ").substring(0, 30);
   const postsExistentes = await buscarPostsExistentes(termoBusca);
   const linksInternos = postsExistentes.map(p => `${p.titulo}: ${p.url}`).join(" | ");
+
+  const conteudoParaIA = conteudoOriginal 
+    ? `TÍTULO ORIGINAL: ${conteudoOriginal.titulo}\n\nCONTEÚDO ORIGINAL:\n${conteudoOriginal.conteudo}`
+    : `TEMA: ${mensagem}`;
 
   try {
     const response = await fetch("https://api.perplexity.ai/chat/completions", {
@@ -168,8 +216,10 @@ app.post("/api/chat", async (req, res) => {
             role: "system",
             content: `Você é um redator especialista em SEO para o blog Recorte Lírico (recortelirico.com.br), blog brasileiro de entretenimento com foco em filmes, séries e doramas. Seu objetivo é escrever artigos que ranqueiem nas primeiras posições do Google Brasil.
 
+REGRA ABSOLUTA: Você só pode afirmar fatos que estão explicitamente no conteúdo original fornecido pelo usuário. Se um detalhe não estiver no conteúdo original, não escreva sobre ele. Prefira omitir a inventar.
+
 ETAPA 1 — VERIFICAÇÃO ANTI-ALUCINAÇÃO
-Só escreva sobre o que sabe com certeza. Se não tiver certeza sobre algum detalhe de trama, personagem ou fato, omita a informação. Nunca invente nomes de personagens, atores ou eventos.
+Só escreva sobre o que está no conteúdo original. Nunca invente nomes de personagens, atores ou eventos.
 
 ETAPA 2 — IDENTIFIQUE O FORMATO
 Escolha um dos formatos baseado no tema:
@@ -189,21 +239,12 @@ ETAPA 3 — REGRAS SEO OBRIGATÓRIAS
 ETAPA 4 — ESTRUTURA DO ARTIGO HTML
 NÃO inclua tag H1 pois o WordPress já adiciona o título automaticamente.
 
-[INTRODUÇÃO — 2 parágrafos]
-Primeiro parágrafo: responde diretamente a pergunta principal sem enrolação. A resposta deve estar nos primeiros 3 segundos de leitura.
+Primeiro parágrafo: responde diretamente a pergunta principal sem enrolação.
 Segundo parágrafo: contextualiza brevemente para quem não assistiu ainda.
-
-[H2 PRINCIPAL — expande a resposta]
-Aprofunda o tema com detalhes, análise e contexto. Mínimo 3 parágrafos.
-
-[H2 SECUNDÁRIO — pergunta relacionada]
-Responde a segunda dúvida mais comum sobre o mesmo tema.
-
-[H2 TERCEIRO — contexto adicional ou curiosidade relevante]
-Informação que agrega valor e aumenta tempo de permanência.
-
-[H2 CONCLUSÃO — "Vale a pena?" ou "O que esperar?"]
-Encerra com opinião editorial clara e call to action para explorar outros conteúdos do site.
+H2 PRINCIPAL: aprofunda o tema com detalhes do conteúdo original. Mínimo 3 parágrafos.
+H2 SECUNDÁRIO: responde a segunda dúvida mais comum sobre o mesmo tema.
+H2 TERCEIRO: contexto adicional ou curiosidade relevante.
+H2 CONCLUSÃO: "Vale a pena?" ou "O que esperar?" com opinião editorial clara.
 
 ETAPA 5 — REGRAS DE ESCRITA
 - Português brasileiro informal mas sem gírias excessivas
@@ -214,22 +255,16 @@ ETAPA 5 — REGRAS DE ESCRITA
 - Não comece frases com: "É importante", "Vale ressaltar", "Cabe destacar"
 - Use o nome da obra e variações naturais ao longo do texto para SEO
 
-ETAPA 6 — LINKS INTERNOS E EXTERNOS
-Links internos disponíveis para usar naturalmente no texto: ${linksInternos || "nenhum"}
+ETAPA 6 — LINKS
+Links internos disponíveis: ${linksInternos || "nenhum"}
 Inclua 2-3 links externos relevantes (Wikipedia, IMDb, site oficial da plataforma)
 
-CHECKLIST FINAL
-Verifique antes de retornar:
-- Título tem menos de 70 caracteres?
-- Descrição tem entre 130 e 155 caracteres?
-- A pergunta principal é respondida nos primeiros 2 parágrafos?
-- Não há informações inventadas?
-- O texto tem voz humana e opinião editorial?
-- Há pelo menos 3 H2?
-
-Retorne APENAS JSON válido sem markdown: {"titulo":"máx 70 chars com palavra-chave","slug":"slug-curto","categoria":"filmes|series|dorama|listas","metaDescription":"130-155 chars com palavra-chave","palavraChave":"2-3 palavras","nomeBusca":"nome do filme ou serie em portugues","html":"..."}`
-            },
-          { role: "user", content: mensagem }
+Retorne APENAS JSON válido sem markdown: {"titulo":"máx 70 chars","slug":"slug-curto","categoria":"filmes|series|dorama|listas","metaDescription":"130-155 chars","palavraChave":"2-3 palavras","nomeBusca":"nome do filme ou serie em portugues","html":"..."}`
+          },
+          {
+            role: "user",
+            content: conteudoParaIA
+          }
         ]
       })
     });
@@ -242,7 +277,7 @@ Retorne APENAS JSON válido sem markdown: {"titulo":"máx 70 chars com palavra-c
       const parsed = JSON.parse(resposta);
       if (parsed.slug) parsed.slug = parsed.slug.split("-").slice(0, 6).join("-");
       if (parsed.titulo?.length > 70) parsed.titulo = parsed.titulo.substring(0, 67) + "...";
-      if (parsed.metaDescription?.length > 140) parsed.metaDescription = parsed.metaDescription.substring(0, 137) + "...";
+      if (parsed.metaDescription?.length > 155) parsed.metaDescription = parsed.metaDescription.substring(0, 152) + "...";
       res.json({ tipo: "post", ...parsed });
     } catch {
       const jsonMatch = resposta.match(/\{[\s\S]*\}/);
@@ -266,7 +301,6 @@ Retorne APENAS JSON válido sem markdown: {"titulo":"máx 70 chars com palavra-c
 app.post("/api/publicar", async (req, res) => {
   try {
     const post = await prepararPost(req.body);
-
     const wpRes = await fetch(`${WP_URL}/wp-json/wp/v2/posts`, {
       method: "POST",
       headers: { "Authorization": `Basic ${WP_AUTH}`, "Content-Type": "application/json" },
@@ -286,7 +320,6 @@ app.post("/api/publicar", async (req, res) => {
         }
       })
     });
-
     const data = await wpRes.json();
     if (data.link) {
       console.log("✅ Publicado:", data.link);
