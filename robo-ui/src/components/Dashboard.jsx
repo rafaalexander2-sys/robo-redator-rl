@@ -2,22 +2,23 @@ import { useState, useEffect } from "react";
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
-export default function Dashboard() {
+export default function Dashboard({ blogId }) {
   const [stats, setStats] = useState({
     publicadosHoje: 0,
     naFila: 0,
-    proximaPublicacao: "--:--"
+    proximaPublicacao: "--:--",
+    blogNome: ""
   });
 
   useEffect(() => {
     buscarStats();
     const interval = setInterval(buscarStats, 120000);
     return () => clearInterval(interval);
-  }, []);
+  }, [blogId]);
 
   async function buscarStats() {
     try {
-      const res = await fetch(`${API}/api/stats`);
+      const res = await fetch(`${API}/api/stats?blogId=${blogId || "rl"}`);
       const data = await res.json();
       setStats(data);
     } catch {}

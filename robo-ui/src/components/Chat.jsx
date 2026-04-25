@@ -2,7 +2,12 @@ import { useState } from "react";
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
-export default function Chat({ onPostGerado }) {
+const BLOGS = [
+  { id: "rl", nome: "Recorte Lírico" },
+  { id: "doramania", nome: "Doramania" }
+];
+
+export default function Chat({ onPostGerado, blogId, onBlogChange }) {
   const [mensagem, setMensagem] = useState("");
   const [historico, setHistorico] = useState([]);
   const [carregando, setCarregando] = useState(false);
@@ -20,7 +25,7 @@ export default function Chat({ onPostGerado }) {
       const response = await fetch(`${API}/api/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mensagem: texto })
+        body: JSON.stringify({ mensagem: texto, blogId })
       });
       const data = await response.json();
       if (data.titulo && onPostGerado) onPostGerado(data.titulo);
@@ -34,6 +39,7 @@ export default function Chat({ onPostGerado }) {
 
   async function acao(post, rota) {
     setProcessando(rota);
+    console.log("📤 Publicando com blogId:", post.blogId, "| blogId atual:", blogId);
     try {
       const response = await fetch(`${API}/api/${rota}`, {
         method: "POST",
@@ -45,7 +51,9 @@ export default function Chat({ onPostGerado }) {
           categoria: post.categoria,
           metaDescription: post.metaDescription,
           palavraChave: post.palavraChave,
-          nomeBusca: post.nomeBusca
+          nomeBusca: post.nomeBusca,
+          nomeBuscaEN: post.nomeBuscaEN,
+          blogId: blogId
         })
       });
       const data = await response.json();
@@ -65,27 +73,41 @@ export default function Chat({ onPostGerado }) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
-      <div style={{ padding: "28px 32px 16px", borderBottom: "1px solid #1e1e1e" }}>
+      <div style={{ padding: "28px 32px 16px", borderBottom: "1px solid #1e1e1e", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <h2 style={{ fontFamily: "Georgia, serif", letterSpacing: 2, fontSize: 18, margin: 0, opacity: 0.9 }}>Recorteiro GPT</h2>
+        <div style={{ display: "flex", gap: 8 }}>
+          {BLOGS.map(b => (
+            <button
+              key={b.id}
+              onClick={() => onBlogChange(b.id)}
+              style={{
+                background: blogId === b.id ? "#f5c518" : "#1a1a1a",
+                border: "1px solid #f5c518",
+                padding: "6px 14px",
+                borderRadius: 8,
+                color: blogId === b.id ? "#000" : "#f5c518",
+                fontWeight: "bold",
+                cursor: "pointer",
+                fontSize: 12
+              }}
+            >
+              {b.nome}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div style={{ flex: 1, padding: "24px 32px", overflowY: "auto", display: "flex", flexDirection: "column", gap: 16, minHeight: 0 }}>
         {historico.length === 0 && (
-          <div style={{ opacity: 0.3, fontSize: 14 }}>Cole uma URL ou tema para começar...</div>
+          <div style={{ opacity: 0.3, fontSize: 14 }}>Cole uma URL para começar. Blog: <strong>{BLOGS.find(b => b.id === blogId)?.nome}</strong></div>
         )}
 
         {historico.map((m, i) => (
           <div key={i}>
             {m.tipo === "user" && (
               <div style={{
-                background: "#f5c518",
-                color: "#000",
-                padding: "10px 16px",
-                borderRadius: 12,
-                maxWidth: "70%",
-                fontSize: 14,
-                marginLeft: "auto",
-                wordBreak: "break-word"
+                background: "#f5c518", color: "#000", padding: "10px 16px",
+                borderRadius: 12, maxWidth: "70%", fontSize: 14, marginLeft: "auto", wordBreak: "break-word"
               }}>
                 {m.texto}
               </div>
@@ -94,18 +116,10 @@ export default function Chat({ onPostGerado }) {
             {(m.tipo === "bot" || m.tipo === "post") && (
               <div style={{ background: "#1a1a1a", borderRadius: 12, overflow: "hidden" }}>
                 {m.titulo && (
-                  <div style={{
-                    padding: "12px 16px",
-                    borderBottom: "1px solid #2a2a2a",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    flexWrap: "wrap",
-                    gap: 8
-                  }}>
+                  <div style={{ padding: "12px 16px", borderBottom: "1px solid #2a2a2a", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <span style={{ fontSize: 11, color: "#888", textTransform: "uppercase", letterSpacing: 1 }}>
-                        {m.categoria} · {m.palavraChave}
+                        {m.blogNome || "Recorte Lírico"} · {m.categoria} · {m.palavraChave}
                       </span>
                       <p style={{ margin: "4px 0 0", fontSize: 14, fontWeight: "bold", wordBreak: "break-word" }}>
                         {m.titulo}
@@ -115,32 +129,14 @@ export default function Chat({ onPostGerado }) {
                       <button
                         onClick={() => acao(m, "agendar")}
                         disabled={processando !== null}
-                        style={{
-                          background: "#1e1e1e",
-                          border: "1px solid #f5c518",
-                          padding: "8px 16px",
-                          borderRadius: 8,
-                          color: "#f5c518",
-                          fontWeight: "bold",
-                          cursor: "pointer",
-                          fontSize: 13
-                        }}
+                        style={{ background: "#1e1e1e", border: "1px solid #f5c518", padding: "8px 16px", borderRadius: 8, color: "#f5c518", fontWeight: "bold", cursor: "pointer", fontSize: 13 }}
                       >
                         {processando === "agendar" ? "..." : "Agendar"}
                       </button>
                       <button
                         onClick={() => acao(m, "publicar")}
                         disabled={processando !== null}
-                        style={{
-                          background: "#f5c518",
-                          border: "none",
-                          padding: "8px 16px",
-                          borderRadius: 8,
-                          color: "#000",
-                          fontWeight: "bold",
-                          cursor: "pointer",
-                          fontSize: 13
-                        }}
+                        style={{ background: "#f5c518", border: "none", padding: "8px 16px", borderRadius: 8, color: "#000", fontWeight: "bold", cursor: "pointer", fontSize: 13 }}
                       >
                         {processando === "publicar" ? "..." : "Publicar agora"}
                       </button>
@@ -166,33 +162,10 @@ export default function Chat({ onPostGerado }) {
           value={mensagem}
           onChange={(e) => setMensagem(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && enviar()}
-          placeholder="Cole uma URL ou tema..."
-          style={{
-            flex: 1,
-            padding: "14px 16px",
-            background: "#141414",
-            border: "1px solid #2a2a2a",
-            color: "#fff",
-            borderRadius: 10,
-            fontSize: 14,
-            outline: "none"
-          }}
+          placeholder={`Cole uma URL para o ${BLOGS.find(b => b.id === blogId)?.nome}...`}
+          style={{ flex: 1, padding: "14px 16px", background: "#141414", border: "1px solid #2a2a2a", color: "#fff", borderRadius: 10, fontSize: 14, outline: "none" }}
         />
-        <button
-          onClick={enviar}
-          disabled={carregando}
-          style={{
-            background: "#f5c518",
-            border: "none",
-            padding: "14px 22px",
-            borderRadius: 10,
-            color: "#000",
-            fontWeight: "bold",
-            cursor: "pointer",
-            fontSize: 14,
-            opacity: carregando ? 0.6 : 1
-          }}
-        >
+        <button onClick={enviar} disabled={carregando} style={{ background: "#f5c518", border: "none", padding: "14px 22px", borderRadius: 10, color: "#000", fontWeight: "bold", cursor: "pointer", fontSize: 14, opacity: carregando ? 0.6 : 1 }}>
           {carregando ? "..." : "Enviar"}
         </button>
       </div>
