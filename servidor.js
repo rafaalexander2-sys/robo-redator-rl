@@ -85,6 +85,17 @@ async function scraparURL(url) {
 
     if (!conteudo) conteudo = $("body").text().trim();
     conteudo = conteudo.replace(/\s+/g, " ").substring(0, 8000);
+
+    if (
+      conteudo.length < 500 ||
+      conteudo.includes("Just a moment") ||
+      conteudo.includes("Enable JavaScript") ||
+      conteudo.includes("Checking your browser")
+    ) {
+      console.log("⚠️ Site bloqueado pelo Cloudflare");
+      return { bloqueado: true };
+    }
+
     console.log(`✅ Scraped: ${conteudo.length} chars`);
     return { titulo, conteudo };
   } catch (err) {
@@ -227,6 +238,14 @@ app.post("/api/chat", async (req, res) => {
   console.log("💬 Mensagem:", mensagem, "| Blog:", blog.nome);
 
   const conteudoOriginal = await scraparURL(mensagem);
+
+  if (conteudoOriginal?.bloqueado) {
+    return res.json({
+      tipo: "erro",
+      html: `<p>⚠️ Este site está protegido e não conseguimos ler o conteúdo.</p><p>Tente uma dessas opções:</p><p>1. Cole o texto do artigo diretamente aqui no chat</p><p>2. Use uma URL de outro site como Collider, Variety, Screen Rant, AsianWiki, etc</p>`
+    });
+  }
+
   const termoBusca = mensagem.split("/").pop().replace(/-/g, " ").substring(0, 30);
   const postsExistentes = await buscarPostsExistentes(blog, termoBusca);
   const linksInternos = postsExistentes.map(p => `${p.titulo}: ${p.url}`).join(" | ");
@@ -350,7 +369,7 @@ Retorne APENAS JSON válido sem markdown: {"titulo":"máx 70 chars","slug":"slug
 });
 
 app.post("/api/publicar", async (req, res) => {
-    console.log("📤 Publicar blogId recebido:", req.body.blogId);
+  console.log("📤 Publicar blogId recebido:", req.body.blogId);
   try {
     const post = await prepararPost(req.body);
     const wpRes = await fetch(`${post.blog.url}/wp-json/wp/v2/posts`, {
