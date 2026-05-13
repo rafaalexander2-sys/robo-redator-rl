@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
@@ -13,6 +13,7 @@ export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial
   const [carregando, setCarregando] = useState(false);
   const [processando, setProcessando] = useState(null);
   const [sessaoId] = useState(sessaoInicial?.id || Date.now());
+  const enviandoRef = useRef(false);
 
   function salvarSessao(msgs) {
     const titulo = msgs.findLast(m => m.titulo)?.titulo;
@@ -20,7 +21,8 @@ export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial
   }
 
   async function enviar() {
-    if (!mensagem || carregando) return;
+    if (!mensagem || carregando || enviandoRef.current) return;
+    enviandoRef.current = true;
     const texto = mensagem;
     setMensagem("");
     setCarregando(true);
@@ -43,6 +45,7 @@ export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial
     }
 
     setCarregando(false);
+    enviandoRef.current = false;
   }
 
   async function acao(post, rota) {

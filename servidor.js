@@ -117,19 +117,23 @@ async function scraparURL(url) {
 async function buscarTrailerYouTube(titulo) {
   try {
     const query = encodeURIComponent(`${titulo} trailer oficial`);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
     const res = await fetch(`https://www.youtube.com/results?search_query=${query}`, {
+      signal: controller.signal,
       headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" }
     });
+    clearTimeout(timeout);
     const html = await res.text();
     const match = html.match(/"videoId":"([a-zA-Z0-9_-]{11})"/);
     if (match) {
-      const videoId = match[1];
-      console.log(`✅ Trailer encontrado: ${videoId}`);
-      return `https://www.youtube.com/embed/${videoId}`;
+      console.log(`✅ Trailer encontrado: ${match[1]}`);
+      return `https://www.youtube.com/embed/${match[1]}`;
     }
     console.log("⚠️ Trailer não encontrado para:", titulo);
     return null;
   } catch {
+    console.log("⚠️ Busca YouTube falhou, continuando sem trailer");
     return null;
   }
 }
