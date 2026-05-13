@@ -230,7 +230,7 @@ async function prepararPost(body) {
   const imagemUrl = await buscarImagemTMDb(termoBusca);
   let mediaId = null;
   if (imagemUrl) {
-    mediaId = await uploadImagemWP(blog, imagemUrl, nomeBusca || titulo);
+    mediaId = await uploadImagemWP(blog, imagemUrl, palavraChave || nomeBusca || titulo);
     console.log("✅ Imagem ID:", mediaId);
   }
 
@@ -263,6 +263,7 @@ app.post("/api/chat", async (req, res) => {
   console.log("🔗 Links internos:", linksInternos || "nenhum");
 
   const imagemOriginal = conteudoOriginal?.imagemURL || null;
+  const fonteURL = mensagem.startsWith("http") ? new URL(mensagem).hostname.replace("www.", "") : null;
 
   const conteudoParaIA = conteudoOriginal
     ? `TÍTULO ORIGINAL: ${conteudoOriginal.titulo}\n\nCONTEÚDO ORIGINAL:\n${conteudoOriginal.conteudo}`
@@ -279,13 +280,15 @@ REGRA ABSOLUTA: Use apenas fatos do conteúdo fornecido. Jamais invente nomes, d
 
 NOME OFICIAL: Use o nome em português como divulgado no Brasil (Netflix, cinemas, etc). Se não souber, mantenha o inglês.
 
-PALAVRA-CHAVE: 2-3 palavras. Deve aparecer no título, na primeira frase do texto, na metaDescription, no slug e pelo menos 3x no artigo de forma natural.
+PALAVRA-CHAVE: máximo 7 caracteres no total. Deve aparecer no título, na primeira frase do texto, na metaDescription, no slug e pelo menos 3x no artigo de forma natural.
 
-TÍTULO (máx 70 chars, sem ponto final): Gere curiosidade real. Use números, perguntas ou promessas concretas.
-❌ "Série X temporada 2: tudo sobre"
-✅ "Série X T2: o que acontece com o personagem no final?"
+TÍTULO (máximo 60 caracteres totais, sem ponto final, sem traço, sem travessão): Gere curiosidade real. Use números, perguntas ou promessas concretas. Se precisar separar partes, use dois pontos.
+❌ "Série X temporada 2: tudo sobre ela"
+✅ "Série X T2: o final de Gi-hun explicado"
 
-META DESCRIPTION (130–155 chars exatos): Inclua a palavra-chave e termine com gancho de curiosidade ou urgência.
+META DESCRIPTION (máximo 150 caracteres totais): Inclua a palavra-chave e termine com gancho de curiosidade ou urgência.
+
+SLUG (máximo 70 caracteres totais): palavras separadas por hífen, sem acentos, sem números desnecessários.
 
 ─── FORMATO DO ARTIGO ───
 
@@ -303,7 +306,7 @@ Não inclua H1 (o WordPress adiciona).
 - § 1: Responde direto a pergunta principal. Palavra-chave na 1ª frase. (GEO: esse parágrafo deve ser autocontido e citável por IAs)
 - § 2: Contextualiza para quem não assistiu.
 - H2 principal: Aprofunda com 3+ parágrafos densos.
-${imagemOriginal ? `- IMAGEM NO MEIO: após o H2 principal, insira exatamente este bloco HTML: <figure><img src="${imagemOriginal}" alt="TÍTULO DO ARTIGO" style="width:100%;height:auto;border-radius:8px;margin:16px 0;" /></figure>` : ""}
+${imagemOriginal ? `- IMAGEM NO MEIO: após o H2 principal, insira exatamente este bloco HTML (substitua PALAVRA_CHAVE pela palavraChave definida): <figure><img src="${imagemOriginal}" alt="PALAVRA_CHAVE" style="width:100%;height:auto;border-radius:8px;margin:16px 0;" /><figcaption>PALAVRA_CHAVE${fonteURL ? ` | Fonte: ${fonteURL}` : ""}</figcaption></figure>` : ""}
 - H2 secundário: Responde a 2ª dúvida mais buscada.
 - H2 extra: Curiosidade ou contexto que agrega valor real.
 - H2 final "Vale a pena?": Opinião editorial clara + call to action.
@@ -354,7 +357,7 @@ Externos: 2–3 links relevantes com target="_blank" rel="noopener"
 Categorias disponíveis: ${categoriasDisponiveis}
 
 Retorne APENAS JSON válido sem markdown:
-{"titulo":"máx 70 chars","slug":"slug-curto","categoria":"uma das categorias disponíveis","metaDescription":"130-155 chars","palavraChave":"2-3 palavras","nomeBusca":"nome oficial em português","nomeBuscaEN":"título original em inglês sem temporada/número. Ex: The Pitt, Stranger Things","html":"..."}`;
+{"titulo":"máx 60 chars sem traço ou travessão","slug":"max-70-chars","categoria":"uma das categorias disponíveis","metaDescription":"máx 150 chars","palavraChave":"máx 7 chars","nomeBusca":"nome oficial em português","nomeBuscaEN":"título original em inglês sem temporada/número. Ex: The Pitt, Stranger Things","html":"..."}`;
 
     const message = await anthropic.messages.create({
       model: "claude-sonnet-4-6",
@@ -368,9 +371,10 @@ Retorne APENAS JSON válido sem markdown:
 
     try {
       const parsed = JSON.parse(resposta);
-      if (parsed.slug) parsed.slug = parsed.slug.split("-").slice(0, 6).join("-");
-      if (parsed.titulo?.length > 70) parsed.titulo = parsed.titulo.substring(0, 67) + "...";
-      if (parsed.metaDescription?.length > 155) parsed.metaDescription = parsed.metaDescription.substring(0, 152) + "...";
+      if (parsed.titulo?.length > 60) parsed.titulo = parsed.titulo.substring(0, 57) + "...";
+      if (parsed.slug?.length > 70) parsed.slug = parsed.slug.substring(0, 70).replace(/-[^-]*$/, "");
+      if (parsed.metaDescription?.length > 150) parsed.metaDescription = parsed.metaDescription.substring(0, 147) + "...";
+      if (parsed.palavraChave?.length > 7) parsed.palavraChave = parsed.palavraChave.substring(0, 7);
       res.json({ tipo: "post", blogNome: blog.nome, ...parsed, blogId });
     } catch {
       const jsonMatch = resposta.match(/\{[\s\S]*\}/);
