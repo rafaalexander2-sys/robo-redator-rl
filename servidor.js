@@ -580,6 +580,8 @@ Retorne APENAS este JSON válido sem markdown:
       const aprovado = correcoes.length === 0;
       console.log(`✅ Revisão concluída. ${aprovado ? "Sem alterações" : correcoes.length + " correções reais"}`);
       res.json({ tipo: "revisado", blogId, aprovado, correcoes, ...parsed });
+    } catch (parseErr) {
+      res.status(500).json({ erro: "Resposta inválida do revisor" });
     }
   } catch (err) {
     console.log("❌ Erro na revisão:", err.message);
