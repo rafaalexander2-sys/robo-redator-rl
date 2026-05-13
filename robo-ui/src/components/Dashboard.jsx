@@ -12,7 +12,7 @@ export default function Dashboard({ blogId }) {
 
   useEffect(() => {
     buscarStats();
-    const interval = setInterval(buscarStats, 120000);
+    const interval = setInterval(buscarStats, 30000);
     return () => clearInterval(interval);
   }, [blogId]);
 

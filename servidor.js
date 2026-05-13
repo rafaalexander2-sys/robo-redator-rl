@@ -283,9 +283,17 @@ NOME OFICIAL: Use o nome em português como divulgado no Brasil (Netflix, cinema
 PALAVRA-CHAVE: máximo 7 caracteres no total. Deve aparecer no título, na primeira frase do texto, na metaDescription e no slug.
 DENSIDADE DA PALAVRA-CHAVE: exatamente 2% do total de palavras do artigo. Para um artigo de 1000 palavras isso significa aproximadamente 20 ocorrências; para 1500 palavras, aproximadamente 30 ocorrências. Distribua de forma natural ao longo de todo o texto, nunca em sequência ou de forma forçada. A palavra-chave deve aparecer em: título, primeiro parágrafo, pelo menos um H2, meio do artigo e parágrafo final.
 
-TÍTULO (máximo 60 caracteres totais, sem ponto final, sem traço, sem travessão): Gere curiosidade real. Use números, perguntas ou promessas concretas. Se precisar separar partes, use dois pontos.
-❌ "Série X temporada 2: tudo sobre ela"
-✅ "Série X T2: o final de Gi-hun explicado"
+TÍTULO (máximo 60 caracteres totais, sem ponto final, sem traço, sem travessão): O título é a peça mais importante. Deve gerar clique compulsivo. Use obrigatoriamente uma dessas estratégias de alto CTR:
+
+• CONTRAINTUITIVO: vai contra o que o leitor espera. Ex: "Por que The Boys piorou ao ficar bom"
+• REVELAÇÃO PROIBIDA: sugere que o leitor não sabe algo importante. Ex: "O detalhe de Gen V que ninguém percebeu"
+• TENSÃO EMOCIONAL: gera urgência ou medo de perder. Ex: "The Boys acaba e deixa uma pergunta sem resposta"
+• PERGUNTA QUE COÇA: a resposta parece óbvia mas não é. Ex: "Gen V é melhor que The Boys?"
+• NÚMERO ESPECÍFICO: credibilidade e escaneabilidade. Ex: "3 motivos para The Boys T5 decepcionar"
+
+Nunca use títulos genéricos descritivos. O leitor deve sentir que PRECISA clicar.
+❌ "The Boys T5: tudo sobre a nova temporada"
+✅ "The Boys T5 promete o que as outras temporadas erraram"
 
 META DESCRIPTION (máximo 150 caracteres totais): Inclua a palavra-chave e termine com gancho de curiosidade ou urgência.
 
