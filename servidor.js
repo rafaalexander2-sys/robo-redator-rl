@@ -114,6 +114,26 @@ async function scraparURL(url) {
   }
 }
 
+async function buscarTrailerYouTube(titulo) {
+  try {
+    const query = encodeURIComponent(`${titulo} trailer oficial`);
+    const res = await fetch(`https://www.youtube.com/results?search_query=${query}`, {
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" }
+    });
+    const html = await res.text();
+    const match = html.match(/"videoId":"([a-zA-Z0-9_-]{11})"/);
+    if (match) {
+      const videoId = match[1];
+      console.log(`✅ Trailer encontrado: ${videoId}`);
+      return `https://www.youtube.com/embed/${videoId}`;
+    }
+    console.log("⚠️ Trailer não encontrado para:", titulo);
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 async function buscarPostsExistentes(blog, termo) {
   try {
     const res = await fetch(`${blog.url}/wp-json/wp/v2/posts?search=${encodeURIComponent(termo)}&per_page=5&_fields=title,link`);
@@ -265,6 +285,9 @@ app.post("/api/chat", async (req, res) => {
   const imagemOriginal = conteudoOriginal?.imagemURL || null;
   const fonteURL = mensagem.startsWith("http") ? new URL(mensagem).hostname.replace("www.", "") : null;
 
+  const tituloParaTrailer = conteudoOriginal?.titulo || termoBusca;
+  const trailerEmbed = await buscarTrailerYouTube(tituloParaTrailer);
+
   const conteudoParaIA = conteudoOriginal
     ? `TÍTULO ORIGINAL: ${conteudoOriginal.titulo}\n\nCONTEÚDO ORIGINAL:\n${conteudoOriginal.conteudo}`
     : `TEMA: ${mensagem}`;
@@ -290,7 +313,7 @@ DENSIDADE: 2% do total de palavras (aprox. 20x em 1000 palavras). Distribua natu
 
 META DESCRIPTION: Maximo 150 caracteres. Conte caractere por caractere incluindo espacos e pontuacao. Se passar, reescreva mais curto, nunca entregue acima de 150. Inclua a palavra-chave e termine com gancho de curiosidade ou urgencia.
 
-SLUG: Maximo 70 caracteres incluindo os hifens. Letras minusculas sem acento, numeros e hifens. Remova artigos (o, a, os, as, de, da, do, em, na, no). Exemplo correto: the-boys-t5-final-explicado = 27 chars.
+SLUG: Maximo 30 caracteres no total incluindo hifens. Use apenas 3 a 4 palavras essenciais. Letras minusculas sem acento e hifens. Remova artigos, preposicoes e palavras de baixo valor (o, a, os, as, de, da, do, em, na, no, que, com, para). Exemplos corretos: "the-boys-t5-final" = 17 chars, "alien-romulus-review" = 20 chars, "beef-t2-oscar-isaac" = 19 chars. NUNCA ultrapasse 30 caracteres.
 
 ─── FORMATO DO ARTIGO ───
 
@@ -349,10 +372,23 @@ Para ser citado por ChatGPT, Perplexity, Google AI Overview e similares:
 - O TÍTULO também não pode ter traço, travessão ou hífen separando partes. Use dois pontos se precisar separar.
 - Varie o ritmo: alterne frases curtas e longas. Quebre parágrafos longos.
 
-─── LINKS ───
+─── LINKS EXTERNOS OBRIGATÓRIOS ───
 
-Internos (inclua pelo menos 1 se disponível): ${linksInternos || "nenhum"}
-Externos: 2–3 links relevantes com target="_blank" rel="noopener"
+OBRIGATÓRIO incluir exatamente 2 links externos no texto. Sem links externos o artigo está incompleto.
+Use fontes reconhecidas: Wikipedia, IMDb, Rotten Tomatoes, Netflix, Prime Video, site oficial do filme/série, Metacritic, sites de notícias de entretenimento.
+Formato: <a href="URL" target="_blank" rel="noopener">texto anchor descritivo</a>
+O texto anchor deve ser natural dentro da frase, nunca "clique aqui" ou "acesse aqui".
+
+─── LINKS INTERNOS ───
+
+${linksInternos ? `OBRIGATÓRIO incluir pelo menos 1 dos links internos abaixo de forma natural no texto:\n${linksInternos}` : "Sem links internos disponíveis no momento."}
+
+─── TRAILER DO YOUTUBE ───
+
+${trailerEmbed ? `OBRIGATÓRIO incluir o trailer incorporado abaixo. Insira após o segundo H2, com legenda:
+<div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;margin:24px 0;">
+  <iframe src="${trailerEmbed}" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;" allowfullscreen loading="lazy" title="Trailer oficial"></iframe>
+</div>` : "Nenhum trailer encontrado para este conteúdo."}
 
 ─── OUTPUT ───
 
@@ -419,7 +455,7 @@ Retorne APENAS JSON válido sem markdown:
     try {
       const parsed = JSON.parse(resposta);
       if (parsed.titulo?.length > 60) parsed.titulo = truncarNaPalavra(parsed.titulo, 57);
-      parsed.slug = sanitizarSlug(parsed.slug, 70);
+      parsed.slug = sanitizarSlug(parsed.slug, 30);
       if (parsed.metaDescription?.length > 150) parsed.metaDescription = truncarNaPalavra(parsed.metaDescription, 147);
       if (parsed.palavraChave?.length > 7) parsed.palavraChave = parsed.palavraChave.trim().substring(0, 7).trimEnd();
       res.json({ tipo: "post", blogNome: blog.nome, modeloUsado, ...parsed, blogId });
