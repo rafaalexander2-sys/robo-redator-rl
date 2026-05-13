@@ -482,6 +482,95 @@ Retorne APENAS JSON válido sem markdown:
   }
 });
 
+app.post("/api/revisar", async (req, res) => {
+  const { titulo, html, slug, metaDescription, palavraChave, categoria, blogId } = req.body;
+  const blog = getBlog(blogId);
+
+  const promptRevisor = `Você é um editor-chefe sênior de SEO. Sua função é revisar artigos gerados por IA e corrigi-los antes da publicação.
+
+Analise o artigo abaixo e aplique todas as correções necessárias. Retorne o artigo corrigido no mesmo formato JSON.
+
+CHECKLIST DE REVISÃO — corrija cada ponto que estiver errado:
+
+1. TÍTULO: máximo 60 caracteres. Sem traço, travessão ou hífen. Usa estratégia de alto CTR? Se não, reescreva.
+2. SLUG: máximo 30 caracteres com hífens. Sem acentos. Só palavras essenciais.
+3. META DESCRIPTION: máximo 150 caracteres exatos. Contém palavra-chave? Tem gancho no final?
+4. PALAVRA-CHAVE: máximo 7 caracteres. É o termo mais buscado (nome da série/filme)?
+5. LINKS EXTERNOS: o HTML tem pelo menos 2 links externos com target="_blank"? Se não, adicione.
+6. TRAVESSÕES: o texto ou título usa "—", "–" ou " - "? Substitua por vírgulas.
+7. DENSIDADE: a palavra-chave aparece com frequência de ~2% no texto? Ajuste se necessário.
+8. TRAILER: se houver iframe do YouTube no HTML, está correto e responsivo?
+9. IMAGEM: se houver <figure> com <img>, tem alt e figcaption com palavra-chave?
+10. TAMANHO: o artigo tem pelo menos 1000 palavras? Se estiver curto, expanda o H2 mais raso.
+
+Após revisar, retorne um JSON com:
+- "aprovado": true se passou em todos os critérios sem precisar de mudanças, false se fez correções
+- "correcoes": lista resumida do que foi corrigido (ex: ["Título encurtado", "2 links externos adicionados"])
+- "titulo": título final
+- "slug": slug final
+- "metaDescription": meta description final
+- "palavraChave": palavra-chave final
+- "categoria": categoria (não altere)
+- "html": HTML completo corrigido
+
+ARTIGO PARA REVISAR:
+Título: ${titulo}
+Slug: ${slug}
+Meta Description: ${metaDescription}
+Palavra-chave: ${palavraChave}
+Categoria: ${categoria}
+Blog: ${blog.nome}
+
+HTML:
+${html}
+
+Retorne APENAS JSON válido sem markdown.`;
+
+  try {
+    console.log("🔍 Revisando artigo:", titulo);
+    const message = await anthropic.messages.create({
+      model: "claude-sonnet-4-6",
+      max_tokens: 5000,
+      messages: [{ role: "user", content: promptRevisor }]
+    });
+
+    let resposta = message.content[0].text.replace(/```json/g, "").replace(/```/g, "").trim();
+
+    function truncarNaPalavra(texto, max) {
+      if (!texto || texto.length <= max) return texto;
+      return texto.substring(0, max).replace(/\s+\S*$/, "").trimEnd();
+    }
+    function sanitizarSlug(slug, max) {
+      if (!slug) return slug;
+      const limpo = slug.toLowerCase()
+        .normalize("NFD").replace(/[̀-ͯ]/g, "")
+        .replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+      return limpo.length <= max ? limpo : limpo.substring(0, max).replace(/-[^-]*$/, "");
+    }
+
+    try {
+      const parsed = JSON.parse(resposta);
+      if (parsed.titulo?.length > 60) parsed.titulo = truncarNaPalavra(parsed.titulo, 57);
+      parsed.slug = sanitizarSlug(parsed.slug, 30);
+      if (parsed.metaDescription?.length > 150) parsed.metaDescription = truncarNaPalavra(parsed.metaDescription, 147);
+      if (parsed.palavraChave?.length > 7) parsed.palavraChave = parsed.palavraChave.trim().substring(0, 7);
+      console.log("✅ Revisão concluída. Aprovado:", parsed.aprovado, "| Correções:", parsed.correcoes);
+      res.json({ tipo: "revisado", blogId, ...parsed });
+    } catch {
+      const jsonMatch = resposta.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        const parsed = JSON.parse(jsonMatch[0]);
+        res.json({ tipo: "revisado", blogId, ...parsed });
+      } else {
+        res.status(500).json({ erro: "Resposta inválida do revisor" });
+      }
+    }
+  } catch (err) {
+    console.log("❌ Erro na revisão:", err.message);
+    res.status(500).json({ erro: err.message });
+  }
+});
+
 app.post("/api/publicar", async (req, res) => {
   console.log("📤 Publicar blogId recebido:", req.body.blogId);
   try {

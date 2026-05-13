@@ -48,6 +48,28 @@ export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial
     enviandoRef.current = false;
   }
 
+  async function revisar(post) {
+    setProcessando("revisar");
+    try {
+      const response = await fetch(`${API}/api/revisar`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          titulo: post.titulo, html: post.html, slug: post.slug,
+          metaDescription: post.metaDescription, palavraChave: post.palavraChave,
+          categoria: post.categoria, blogId
+        })
+      });
+      const data = await response.json();
+      setHistorico(h => h.map(m =>
+        m === post ? { ...m, revisado: data, revisando: false } : m
+      ));
+    } catch {
+      alert("Erro ao revisar.");
+    }
+    setProcessando(null);
+  }
+
   async function acao(post, rota) {
     setProcessando(rota);
     console.log("📤 Publicando com blogId:", post.blogId, "| blogId atual:", blogId);
@@ -137,15 +159,24 @@ export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial
                       </p>
                     </div>
                     <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+                      {!m.revisado && (
+                        <button
+                          onClick={() => revisar(m)}
+                          disabled={processando !== null}
+                          style={{ background: "#1e1e1e", border: "1px solid #888", padding: "8px 16px", borderRadius: 8, color: "#ccc", fontWeight: "bold", cursor: "pointer", fontSize: 13 }}
+                        >
+                          {processando === "revisar" ? "Revisando..." : "🔍 Revisar"}
+                        </button>
+                      )}
                       <button
-                        onClick={() => acao(m, "agendar")}
+                        onClick={() => acao(m.revisado || m, "agendar")}
                         disabled={processando !== null}
                         style={{ background: "#1e1e1e", border: "1px solid #f5c518", padding: "8px 16px", borderRadius: 8, color: "#f5c518", fontWeight: "bold", cursor: "pointer", fontSize: 13 }}
                       >
                         {processando === "agendar" ? "..." : "Agendar"}
                       </button>
                       <button
-                        onClick={() => acao(m, "publicar")}
+                        onClick={() => acao(m.revisado || m, "publicar")}
                         disabled={processando !== null}
                         style={{ background: "#f5c518", border: "none", padding: "8px 16px", borderRadius: 8, color: "#000", fontWeight: "bold", cursor: "pointer", fontSize: 13 }}
                       >
@@ -154,9 +185,21 @@ export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial
                     </div>
                   </div>
                 )}
+                {m.revisado && (
+                  <div style={{ padding: "12px 16px", background: m.revisado.aprovado ? "#0d2b0d" : "#2b1a0d", borderBottom: "1px solid #2a2a2a" }}>
+                    <span style={{ fontSize: 12, fontWeight: "bold", color: m.revisado.aprovado ? "#4caf50" : "#f5c518" }}>
+                      {m.revisado.aprovado ? "✅ Aprovado sem alterações" : "✏️ Revisado com correções"}
+                    </span>
+                    {m.revisado.correcoes?.length > 0 && (
+                      <ul style={{ margin: "6px 0 0", padding: "0 0 0 16px", fontSize: 12, color: "#aaa" }}>
+                        {m.revisado.correcoes.map((c, i) => <li key={i}>{c}</li>)}
+                      </ul>
+                    )}
+                  </div>
+                )}
                 <div
                   style={{ padding: "16px", fontSize: 14, lineHeight: 1.7, color: "#ddd" }}
-                  dangerouslySetInnerHTML={{ __html: m.html || m.texto || "Sem conteúdo" }}
+                  dangerouslySetInnerHTML={{ __html: (m.revisado?.html || m.html || m.texto || "Sem conteúdo") }}
                 />
               </div>
             )}
