@@ -280,7 +280,8 @@ REGRA ABSOLUTA: Use apenas fatos do conteúdo fornecido. Jamais invente nomes, d
 
 NOME OFICIAL: Use o nome em português como divulgado no Brasil (Netflix, cinemas, etc). Se não souber, mantenha o inglês.
 
-PALAVRA-CHAVE: máximo 7 caracteres no total. Deve aparecer no título, na primeira frase do texto, na metaDescription, no slug e pelo menos 3x no artigo de forma natural.
+PALAVRA-CHAVE: máximo 7 caracteres no total. Deve aparecer no título, na primeira frase do texto, na metaDescription e no slug.
+DENSIDADE DA PALAVRA-CHAVE: exatamente 2% do total de palavras do artigo. Para um artigo de 1000 palavras isso significa aproximadamente 20 ocorrências; para 1500 palavras, aproximadamente 30 ocorrências. Distribua de forma natural ao longo de todo o texto, nunca em sequência ou de forma forçada. A palavra-chave deve aparecer em: título, primeiro parágrafo, pelo menos um H2, meio do artigo e parágrafo final.
 
 TÍTULO (máximo 60 caracteres totais, sem ponto final, sem traço, sem travessão): Gere curiosidade real. Use números, perguntas ou promessas concretas. Se precisar separar partes, use dois pontos.
 ❌ "Série X temporada 2: tudo sobre ela"
