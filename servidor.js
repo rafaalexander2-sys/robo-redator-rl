@@ -360,14 +360,43 @@ Categorias disponíveis: ${categoriasDisponiveis}
 Retorne APENAS JSON válido sem markdown:
 {"titulo":"máx 60 chars sem traço ou travessão","slug":"max-70-chars","categoria":"uma das categorias disponíveis","metaDescription":"máx 150 chars","palavraChave":"máx 7 chars","nomeBusca":"nome oficial em português","nomeBuscaEN":"título original em inglês sem temporada/número. Ex: The Pitt, Stranger Things","html":"..."}`;
 
-    const message = await anthropic.messages.create({
-      model: "claude-sonnet-4-6",
-      max_tokens: 4000,
-      system: systemPrompt,
-      messages: [{ role: "user", content: conteudoParaIA }]
-    });
+    let resposta = null;
+    let modeloUsado = "Claude";
 
-    let resposta = message.content[0].text;
+    try {
+      console.log("🤖 Tentando Anthropic Claude...");
+      const message = await anthropic.messages.create({
+        model: "claude-sonnet-4-6",
+        max_tokens: 4000,
+        system: systemPrompt,
+        messages: [{ role: "user", content: conteudoParaIA }]
+      });
+      resposta = message.content[0].text;
+      console.log("✅ Anthropic respondeu");
+    } catch (errAnthropic) {
+      console.log("⚠️ Anthropic falhou:", errAnthropic.message, "| Tentando Perplexity...");
+      modeloUsado = "Perplexity";
+      const perplexityRes = await fetch("https://api.perplexity.ai/chat/completions", {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${process.env.PERPLEXITY_API_KEY}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          model: "sonar",
+          max_tokens: 4000,
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: conteudoParaIA }
+          ]
+        })
+      });
+      const perplexityData = await perplexityRes.json();
+      resposta = perplexityData.choices?.[0]?.message?.content;
+      if (!resposta) throw new Error("Perplexity também falhou: " + JSON.stringify(perplexityData));
+      console.log("✅ Perplexity respondeu como backup");
+    }
+
     resposta = resposta.replace(/```json/g, "").replace(/```/g, "").trim();
 
     try {
@@ -376,13 +405,13 @@ Retorne APENAS JSON válido sem markdown:
       if (parsed.slug?.length > 70) parsed.slug = parsed.slug.substring(0, 70).replace(/-[^-]*$/, "");
       if (parsed.metaDescription?.length > 150) parsed.metaDescription = parsed.metaDescription.substring(0, 147) + "...";
       if (parsed.palavraChave?.length > 7) parsed.palavraChave = parsed.palavraChave.substring(0, 7);
-      res.json({ tipo: "post", blogNome: blog.nome, ...parsed, blogId });
+      res.json({ tipo: "post", blogNome: blog.nome, modeloUsado, ...parsed, blogId });
     } catch {
       const jsonMatch = resposta.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         try {
           const parsed = JSON.parse(jsonMatch[0]);
-          res.json({ tipo: "post", blogNome: blog.nome, ...parsed, blogId });
+          res.json({ tipo: "post", blogNome: blog.nome, modeloUsado, ...parsed, blogId });
         } catch {
           res.json({ tipo: "texto", html: resposta });
         }
