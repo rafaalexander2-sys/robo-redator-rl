@@ -486,34 +486,38 @@ app.post("/api/revisar", async (req, res) => {
   const { titulo, html, slug, metaDescription, palavraChave, categoria, blogId } = req.body;
   const blog = getBlog(blogId);
 
-  const promptRevisor = `Você é um editor-chefe sênior de SEO. Sua função é revisar artigos gerados por IA e corrigi-los antes da publicação.
+  const promptRevisor = `Você é um editor-chefe de SEO. Sua única função é REESCREVER os campos abaixo seguindo as regras à risca. Não reporte o que fez — apenas entregue os campos reescritos e corretos.
 
-Analise o artigo abaixo e aplique todas as correções necessárias. Retorne o artigo corrigido no mesmo formato JSON.
+REGRAS OBRIGATÓRIAS — aplique em todos os campos, sem exceção:
 
-CHECKLIST DE REVISÃO — corrija cada ponto que estiver errado:
+TÍTULO:
+- Conte os caracteres do título atual: "${titulo}" = ${titulo.length} chars
+- Se tiver mais de 60 chars OU tiver traço/travessão/hífen: REESCREVA do zero
+- Use estratégia de alto CTR: contraintuitivo, revelação, tensão emocional, pergunta ou número
+- Sem ponto final. Sem "—", "–", " - ". Use dois pontos se precisar separar
+- Máximo 60 caracteres
 
-1. TÍTULO: máximo 60 caracteres. Sem traço, travessão ou hífen. Usa estratégia de alto CTR? Se não, reescreva.
-2. SLUG: máximo 30 caracteres com hífens. Sem acentos. Só palavras essenciais.
-3. META DESCRIPTION: máximo 150 caracteres exatos. Contém palavra-chave? Tem gancho no final?
-4. PALAVRA-CHAVE: máximo 7 caracteres. É o termo mais buscado (nome da série/filme)?
-5. LINKS EXTERNOS: o HTML tem pelo menos 2 links externos com target="_blank"? Se não, adicione.
-6. TRAVESSÕES: o texto ou título usa "—", "–" ou " - "? Substitua por vírgulas.
-7. DENSIDADE: a palavra-chave aparece com frequência de ~2% no texto? Ajuste se necessário.
-8. TRAILER: se houver iframe do YouTube no HTML, está correto e responsivo?
-9. IMAGEM: se houver <figure> com <img>, tem alt e figcaption com palavra-chave?
-10. TAMANHO: o artigo tem pelo menos 1000 palavras? Se estiver curto, expanda o H2 mais raso.
+SLUG:
+- Slug atual: "${slug}" = ${slug.length} chars
+- REESCREVA com máximo 30 caracteres, apenas letras minúsculas sem acento e hífens
+- Use 3 a 4 palavras essenciais, sem artigos (o, a, os, as, de, da, do)
 
-Após revisar, retorne um JSON com:
-- "aprovado": true se passou em todos os critérios sem precisar de mudanças, false se fez correções
-- "correcoes": lista resumida do que foi corrigido (ex: ["Título encurtado", "2 links externos adicionados"])
-- "titulo": título final
-- "slug": slug final
-- "metaDescription": meta description final
-- "palavraChave": palavra-chave final
-- "categoria": categoria (não altere)
-- "html": HTML completo corrigido
+META DESCRIPTION:
+- Atual tem ${metaDescription.length} chars. Limite é 150
+- REESCREVA com máximo 150 caracteres incluindo espaços
+- Deve conter a palavra-chave e terminar com gancho de curiosidade
 
-ARTIGO PARA REVISAR:
+PALAVRA-CHAVE:
+- Atual: "${palavraChave}" = ${palavraChave.length} chars
+- Se tiver mais de 7 chars: encurte para o termo mais essencial (nome da série/filme)
+
+HTML:
+- Remova TODOS os caracteres "—", "–" e " - " do texto. Substitua por vírgula ou ponto e vírgula
+- Verifique se há pelo menos 2 links <a href="..." target="_blank" rel="noopener">. Se não houver, adicione links reais para Wikipedia, IMDb ou Rotten Tomatoes
+- Se houver <figure><img, confirme que o atributo alt contém a palavra-chave
+- Não altere o conteúdo, apenas os problemas listados acima
+
+ARTIGO:
 Título: ${titulo}
 Slug: ${slug}
 Meta Description: ${metaDescription}
@@ -524,7 +528,9 @@ Blog: ${blog.nome}
 HTML:
 ${html}
 
-Retorne APENAS JSON válido sem markdown.`;
+Retorne APENAS este JSON válido sem markdown:
+{"titulo":"...","slug":"...","metaDescription":"...","palavraChave":"...","categoria":"${categoria}","html":"..."}`;
+
 
   try {
     console.log("🔍 Revisando artigo:", titulo);
@@ -549,21 +555,31 @@ Retorne APENAS JSON válido sem markdown.`;
     }
 
     try {
-      const parsed = JSON.parse(resposta);
+      let parsed;
+      try {
+        parsed = JSON.parse(resposta);
+      } catch {
+        const jsonMatch = resposta.match(/\{[\s\S]*\}/);
+        if (!jsonMatch) return res.status(500).json({ erro: "Resposta inválida do revisor" });
+        parsed = JSON.parse(jsonMatch[0]);
+      }
+
       if (parsed.titulo?.length > 60) parsed.titulo = truncarNaPalavra(parsed.titulo, 57);
       parsed.slug = sanitizarSlug(parsed.slug, 30);
       if (parsed.metaDescription?.length > 150) parsed.metaDescription = truncarNaPalavra(parsed.metaDescription, 147);
       if (parsed.palavraChave?.length > 7) parsed.palavraChave = parsed.palavraChave.trim().substring(0, 7);
-      console.log("✅ Revisão concluída. Aprovado:", parsed.aprovado, "| Correções:", parsed.correcoes);
-      res.json({ tipo: "revisado", blogId, ...parsed });
-    } catch {
-      const jsonMatch = resposta.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        const parsed = JSON.parse(jsonMatch[0]);
-        res.json({ tipo: "revisado", blogId, ...parsed });
-      } else {
-        res.status(500).json({ erro: "Resposta inválida do revisor" });
-      }
+
+      // Validação real: compara original vs revisado
+      const correcoes = [];
+      if (parsed.titulo !== titulo) correcoes.push(`Título: "${titulo}" → "${parsed.titulo}"`);
+      if (parsed.slug !== slug) correcoes.push(`Slug: "${slug}" → "${parsed.slug}"`);
+      if (parsed.metaDescription !== metaDescription) correcoes.push(`Meta description atualizada (${parsed.metaDescription.length} chars)`);
+      if (parsed.palavraChave !== palavraChave) correcoes.push(`Palavra-chave: "${palavraChave}" → "${parsed.palavraChave}"`);
+      if (parsed.html !== html) correcoes.push("HTML corrigido (travessões, links ou imagens)");
+
+      const aprovado = correcoes.length === 0;
+      console.log(`✅ Revisão concluída. ${aprovado ? "Sem alterações" : correcoes.length + " correções reais"}`);
+      res.json({ tipo: "revisado", blogId, aprovado, correcoes, ...parsed });
     }
   } catch (err) {
     console.log("❌ Erro na revisão:", err.message);
