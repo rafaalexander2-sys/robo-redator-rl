@@ -46,8 +46,8 @@ export default function Dashboard({ blogId }) {
         <span style={valor}>{stats.proximaPublicacao}</span>
       </div>
       <div style={card}>
-        <span style={label}>Saldo Perplexity</span>
-        <span style={valor}>$2.65</span>
+        <span style={label}>Modelo</span>
+        <span style={{...valor, fontSize: 14}}>Claude Sonnet</span>
       </div>
     </div>
   );
