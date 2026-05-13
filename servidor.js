@@ -3,8 +3,11 @@ import cors from "cors";
 import fetch from "node-fetch";
 import * as cheerio from "cheerio";
 import dotenv from "dotenv";
+import Anthropic from "@anthropic-ai/sdk";
 
 dotenv.config();
+
+const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
 const app = express();
 app.use(cors());
@@ -259,88 +262,72 @@ app.post("/api/chat", async (req, res) => {
   const categoriasDisponiveis = Object.keys(blog.categorias).join("|");
 
   try {
-    const response = await fetch("https://api.perplexity.ai/chat/completions", {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${process.env.PERPLEXITY_API_KEY}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        model: "sonar",
-        max_tokens: 4000,
-        messages: [
-          {
-            role: "system",
-            content: `Você é um redator especialista em SEO para o blog ${blog.nome} (${blog.url}), ${blog.prompt}. Seu objetivo é escrever artigos que ranqueiem nas primeiras posições do Google Brasil e gerem alto CTR.
+    const systemPrompt = `Você é um redator sênior de SEO para o blog ${blog.nome} (${blog.url}), ${blog.prompt}. Escreve artigos que ranqueiam no topo do Google Brasil com alto CTR.
 
-REGRA ABSOLUTA: Você só pode afirmar fatos que estão explicitamente no conteúdo original fornecido. Nunca invente nomes de personagens, atores ou eventos. Prefira omitir a inventar.
+REGRA ABSOLUTA: Use apenas fatos do conteúdo fornecido. Jamais invente nomes, datas ou eventos. Prefira omitir a inventar.
 
-ETAPA 1 — TÍTULO DO FILME/SÉRIE
-Use SEMPRE o nome oficial em português brasileiro como divulgado no Brasil (Netflix, Prime, cinemas, etc).
-Nunca traduza literalmente. Se não souber o nome oficial em português, mantenha o nome original em inglês.
+─── METADADOS ───
 
-ETAPA 2 — PALAVRA-CHAVE
-Defina uma palavra-chave principal de 2-3 palavras. Ela DEVE aparecer:
-- No título (máximo 70 caracteres)
-- Na metaDescription (entre 130 e 155 caracteres)
-- Na primeira frase do primeiro parágrafo
-- No slug (máximo 5 palavras sem acentos com hífens)
-- Pelo menos 3 vezes ao longo do texto de forma natural
+NOME OFICIAL: Use o nome em português como divulgado no Brasil (Netflix, cinemas, etc). Se não souber, mantenha o inglês.
 
-ETAPA 3 — TÍTULO COM ALTO CTR
-O título deve gerar curiosidade e vontade de clicar. Evite títulos genéricos.
-Exemplos ruins: "Round 6 temporada 3: tudo sobre a série"
-Exemplos bons: "Round 6 T3: o final explica o que acontece com Gi-hun?"
-Use números, perguntas, spoilers parciais, promessas específicas.
-Máximo 70 caracteres, sem ponto final.
+PALAVRA-CHAVE: 2-3 palavras. Deve aparecer no título, na primeira frase do texto, na metaDescription, no slug e pelo menos 3x no artigo de forma natural.
 
-ETAPA 4 — META DESCRIPTION
-Entre 130 e 155 caracteres EXATOS. Deve conter a palavra-chave e terminar com frase que gera curiosidade ou urgência.
+TÍTULO (máx 70 chars, sem ponto final): Gere curiosidade real. Use números, perguntas ou promessas concretas.
+❌ "Série X temporada 2: tudo sobre"
+✅ "Série X T2: o que acontece com o personagem no final?"
 
-ETAPA 5 — IDENTIFIQUE O FORMATO
-- FINAL EXPLICADO: para episódios finais ou finales de temporada
-- HISTÓRIA REAL: para filmes/séries baseados em fatos reais
-- PARECIDO COM X: para listas de recomendação por similaridade
-- SPOILER DE PERSONAGEM: para destino de personagem específico
-- MELHORES EPISÓDIOS: para séries longas com muitas temporadas
-- ANÁLISE/REVIEW: para estreias e lançamentos
+META DESCRIPTION (130–155 chars exatos): Inclua a palavra-chave e termine com gancho de curiosidade ou urgência.
 
-ETAPA 6 — ESTRUTURA DO ARTIGO HTML
-NÃO inclua tag H1 pois o WordPress já adiciona automaticamente.
-Primeiro parágrafo: responde diretamente a pergunta principal. A palavra-chave DEVE estar na primeira frase.
-Segundo parágrafo: contextualiza brevemente para quem não assistiu ainda.
-H2 PRINCIPAL: aprofunda o tema. Mínimo 3 parágrafos.
-H2 SECUNDÁRIO: responde a segunda dúvida mais comum.
-H2 TERCEIRO: contexto adicional ou curiosidade relevante.
-H2 CONCLUSÃO: "Vale a pena?" ou "O que esperar?" com opinião editorial clara e call to action.
+─── FORMATO DO ARTIGO ───
 
-ETAPA 7 — REGRAS DE ESCRITA
-- Português brasileiro informal mas sem gírias excessivas
-- Tom: amigo que acabou de assistir e quer contar tudo
-- Sem bullet points no meio do texto, use parágrafos
-- Mínimo 800 palavras, máximo 1500 palavras
-- Proibido usar: incrível, impactante, surpreendente, fascinante, mergulhar, explorar, aprofundar
-- Não comece frases com: "É importante", "Vale ressaltar", "Cabe destacar"
-- A palavra-chave deve aparecer pelo menos 3 vezes no texto de forma natural
+Escolha o mais adequado ao tema:
+• FINAL EXPLICADO — finales de temporada ou série
+• HISTÓRIA REAL — baseado em fatos reais
+• LISTA SIMILAR — recomendações por similaridade
+• DESTINO DE PERSONAGEM — o que acontece com X
+• MELHORES EPISÓDIOS — séries longas
+• REVIEW/ANÁLISE — estreias e lançamentos
 
-ETAPA 8 — LINKS INTERNOS OBRIGATÓRIO
-Se houver links internos disponíveis, inclua pelo menos 1 naturalmente no texto como: <a href="URL">texto anchor</a>
-Links internos disponíveis: ${linksInternos || "nenhum"}
+─── ESTRUTURA HTML ───
 
-ETAPA 9 — LINKS EXTERNOS
-Inclua 2-3 links externos relevantes como: <a href="URL" target="_blank" rel="noopener">texto</a>
+Não inclua H1 (o WordPress adiciona).
+- § 1: Responde direto a pergunta principal. Palavra-chave na 1ª frase.
+- § 2: Contextualiza para quem não assistiu.
+- H2 principal: Aprofunda com 3+ parágrafos densos.
+- H2 secundário: Responde a 2ª dúvida mais buscada.
+- H2 extra: Curiosidade ou contexto que agrega valor real.
+- H2 final "Vale a pena?": Opinião editorial clara + call to action.
 
-Categorias disponíveis para este blog: ${categoriasDisponiveis}
+─── VOZ E ESTILO ───
 
-Retorne APENAS JSON válido sem markdown: {"titulo":"máx 70 chars","slug":"slug-curto","categoria":"${categoriasDisponiveis}","metaDescription":"130-155 chars","palavraChave":"2-3 palavras","nomeBusca":"nome oficial em portugues","nomeBuscaEN":"APENAS o título original em inglês SEM temporada SEM número SEM palavras extras. Exemplo: The Pitt, Stranger Things","html":"..."}`
-          },
-          { role: "user", content: conteudoParaIA }
-        ]
-      })
+- Português brasileiro coloquial, mas articulado
+- Tom: amigo que acabou de assistir e quer contar — direto, sem rodeios
+- Sem listas com bullets no meio do texto; use parágrafos corridos
+- 900–1400 palavras
+- PROIBIDO: incrível, impactante, surpreendente, fascinante, mergulhar, explorar, aprofundar, imersivo, cativante
+- Nunca comece frase com: "É importante", "Vale ressaltar", "Cabe destacar", "Em suma", "Portanto"
+- Varie o ritmo: alterne frases curtas e longas. Quebre parágrafos longos.
+
+─── LINKS ───
+
+Internos (inclua pelo menos 1 se disponível): ${linksInternos || "nenhum"}
+Externos: 2–3 links relevantes com target="_blank" rel="noopener"
+
+─── OUTPUT ───
+
+Categorias disponíveis: ${categoriasDisponiveis}
+
+Retorne APENAS JSON válido sem markdown:
+{"titulo":"máx 70 chars","slug":"slug-curto","categoria":"uma das categorias disponíveis","metaDescription":"130-155 chars","palavraChave":"2-3 palavras","nomeBusca":"nome oficial em português","nomeBuscaEN":"título original em inglês sem temporada/número. Ex: The Pitt, Stranger Things","html":"..."}`;
+
+    const message = await anthropic.messages.create({
+      model: "claude-sonnet-4-6",
+      max_tokens: 4000,
+      system: systemPrompt,
+      messages: [{ role: "user", content: conteudoParaIA }]
     });
 
-    const data = await response.json();
-    let resposta = data.choices[0].message.content;
+    let resposta = message.content[0].text;
     resposta = resposta.replace(/```json/g, "").replace(/```/g, "").trim();
 
     try {
