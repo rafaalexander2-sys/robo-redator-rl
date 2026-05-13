@@ -7,11 +7,17 @@ const BLOGS = [
   { id: "doramania", nome: "Doramania" }
 ];
 
-export default function Chat({ onPostGerado, blogId, onBlogChange }) {
+export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial }) {
   const [mensagem, setMensagem] = useState("");
-  const [historico, setHistorico] = useState([]);
+  const [historico, setHistorico] = useState(sessaoInicial?.mensagens || []);
   const [carregando, setCarregando] = useState(false);
   const [processando, setProcessando] = useState(null);
+  const [sessaoId] = useState(sessaoInicial?.id || Date.now());
+
+  function salvarSessao(msgs) {
+    const titulo = msgs.findLast(m => m.titulo)?.titulo;
+    if (titulo && onPostGerado) onPostGerado(titulo, sessaoId, msgs);
+  }
 
   async function enviar() {
     if (!mensagem || carregando) return;
@@ -28,10 +34,12 @@ export default function Chat({ onPostGerado, blogId, onBlogChange }) {
         body: JSON.stringify({ mensagem: texto, blogId })
       });
       const data = await response.json();
-      if (data.titulo && onPostGerado) onPostGerado(data.titulo);
-      setHistorico([...novo, { tipo: "bot", ...data }]);
+      const atualizado = [...novo, { tipo: "bot", ...data }];
+      setHistorico(atualizado);
+      salvarSessao(atualizado);
     } catch {
-      setHistorico([...novo, { tipo: "bot", html: "Erro ao conectar." }]);
+      const atualizado = [...novo, { tipo: "bot", html: "Erro ao conectar." }];
+      setHistorico(atualizado);
     }
 
     setCarregando(false);

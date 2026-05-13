@@ -1,6 +1,6 @@
 import logo from "../assets/logorl.webp";
 
-export default function Sidebar({ onNovo, historico = [] }) {
+export default function Sidebar({ onNovo, historico = [], onSelect }) {
   return (
     <div style={{
       width: 220,
@@ -26,7 +26,7 @@ export default function Sidebar({ onNovo, historico = [] }) {
           <p style={{ opacity: 0.3, fontSize: 12 }}>Nenhuma sessão ainda</p>
         )}
         {historico.map(h => (
-          <div key={h.id} style={item} title={h.titulo}>
+          <div key={h.id} style={item} title={h.titulo} onClick={() => onSelect && onSelect(h)}>
             {h.titulo.substring(0, 28)}{h.titulo.length > 28 ? "..." : ""}
           </div>
         ))}
