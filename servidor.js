@@ -280,24 +280,17 @@ REGRA ABSOLUTA: Use apenas fatos do conteúdo fornecido. Jamais invente nomes, d
 
 NOME OFICIAL: Use o nome em português como divulgado no Brasil (Netflix, cinemas, etc). Se não souber, mantenha o inglês.
 
-PALAVRA-CHAVE: máximo 7 caracteres no total. Deve aparecer no título, na primeira frase do texto, na metaDescription e no slug.
-DENSIDADE DA PALAVRA-CHAVE: exatamente 2% do total de palavras do artigo. Para um artigo de 1000 palavras isso significa aproximadamente 20 ocorrências; para 1500 palavras, aproximadamente 30 ocorrências. Distribua de forma natural ao longo de todo o texto, nunca em sequência ou de forma forçada. A palavra-chave deve aparecer em: título, primeiro parágrafo, pelo menos um H2, meio do artigo e parágrafo final.
+PALAVRA-CHAVE (maximo 7 caracteres contando espacos): Escolha o termo mais buscado no Google para esse conteudo. Prioridade:
+1. Nome da serie ou filme, sempre preferencial (ex: Beef, Boys)
+2. Nome do programa ou franquia quando for o maior atrativo
+3. Nome do episodio apenas quando for o foco real da busca
+4. Nome do autor SOMENTE se for mais buscado que a obra (ex: King para Stephen King)
+NUNCA use palavras genericas como series, filmes, review, elenco como palavra-chave.
+DENSIDADE: 2% do total de palavras (aprox. 20x em 1000 palavras). Distribua naturalmente: titulo, 1o paragrafo, pelo menos 1 H2, meio e paragrafo final.
 
-TÍTULO (máximo 60 caracteres totais, sem ponto final, sem traço, sem travessão): O título é a peça mais importante. Deve gerar clique compulsivo. Use obrigatoriamente uma dessas estratégias de alto CTR:
+META DESCRIPTION: Maximo 150 caracteres. Conte caractere por caractere incluindo espacos e pontuacao. Se passar, reescreva mais curto, nunca entregue acima de 150. Inclua a palavra-chave e termine com gancho de curiosidade ou urgencia.
 
-• CONTRAINTUITIVO: vai contra o que o leitor espera. Ex: "Por que The Boys piorou ao ficar bom"
-• REVELAÇÃO PROIBIDA: sugere que o leitor não sabe algo importante. Ex: "O detalhe de Gen V que ninguém percebeu"
-• TENSÃO EMOCIONAL: gera urgência ou medo de perder. Ex: "The Boys acaba e deixa uma pergunta sem resposta"
-• PERGUNTA QUE COÇA: a resposta parece óbvia mas não é. Ex: "Gen V é melhor que The Boys?"
-• NÚMERO ESPECÍFICO: credibilidade e escaneabilidade. Ex: "3 motivos para The Boys T5 decepcionar"
-
-Nunca use títulos genéricos descritivos. O leitor deve sentir que PRECISA clicar.
-❌ "The Boys T5: tudo sobre a nova temporada"
-✅ "The Boys T5 promete o que as outras temporadas erraram"
-
-META DESCRIPTION (máximo 150 caracteres totais): Inclua a palavra-chave e termine com gancho de curiosidade ou urgência.
-
-SLUG (máximo 70 caracteres totais): palavras separadas por hífen, sem acentos, sem números desnecessários.
+SLUG: Maximo 70 caracteres incluindo os hifens. Letras minusculas sem acento, numeros e hifens. Remova artigos (o, a, os, as, de, da, do, em, na, no). Exemplo correto: the-boys-t5-final-explicado = 27 chars.
 
 ─── FORMATO DO ARTIGO ───
 
@@ -407,12 +400,28 @@ Retorne APENAS JSON válido sem markdown:
 
     resposta = resposta.replace(/```json/g, "").replace(/```/g, "").trim();
 
+    function truncarNaPalavra(texto, max) {
+      if (!texto || texto.length <= max) return texto;
+      return texto.substring(0, max).replace(/\s+\S*$/, "").trimEnd();
+    }
+
+    function sanitizarSlug(slug, max) {
+      if (!slug) return slug;
+      const limpo = slug.toLowerCase()
+        .normalize("NFD").replace(/[̀-ͯ]/g, "")
+        .replace(/[^a-z0-9-]/g, "-")
+        .replace(/-+/g, "-")
+        .replace(/^-|-$/g, "");
+      if (limpo.length <= max) return limpo;
+      return limpo.substring(0, max).replace(/-[^-]*$/, "");
+    }
+
     try {
       const parsed = JSON.parse(resposta);
-      if (parsed.titulo?.length > 60) parsed.titulo = parsed.titulo.substring(0, 57) + "...";
-      if (parsed.slug?.length > 70) parsed.slug = parsed.slug.substring(0, 70).replace(/-[^-]*$/, "");
-      if (parsed.metaDescription?.length > 150) parsed.metaDescription = parsed.metaDescription.substring(0, 147) + "...";
-      if (parsed.palavraChave?.length > 7) parsed.palavraChave = parsed.palavraChave.substring(0, 7);
+      if (parsed.titulo?.length > 60) parsed.titulo = truncarNaPalavra(parsed.titulo, 57);
+      parsed.slug = sanitizarSlug(parsed.slug, 70);
+      if (parsed.metaDescription?.length > 150) parsed.metaDescription = truncarNaPalavra(parsed.metaDescription, 147);
+      if (parsed.palavraChave?.length > 7) parsed.palavraChave = parsed.palavraChave.trim().substring(0, 7).trimEnd();
       res.json({ tipo: "post", blogNome: blog.nome, modeloUsado, ...parsed, blogId });
     } catch {
       const jsonMatch = resposta.match(/\{[\s\S]*\}/);
