@@ -5,7 +5,7 @@ import * as cheerio from "cheerio";
 import dotenv from "dotenv";
 import Anthropic from "@anthropic-ai/sdk";
 
-dotenv.config();
+dotenv.config({ override: true });
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -99,8 +99,15 @@ async function scraparURL(url) {
       return { bloqueado: true };
     }
 
-    console.log(`✅ Scraped: ${conteudo.length} chars`);
-    return { titulo, conteudo };
+    const imagemURL =
+      $('meta[property="og:image"]').attr("content") ||
+      $('meta[name="twitter:image"]').attr("content") ||
+      $("article img").first().attr("src") ||
+      $("main img").first().attr("src") ||
+      null;
+
+    console.log(`✅ Scraped: ${conteudo.length} chars | Imagem: ${imagemURL || "nenhuma"}`);
+    return { titulo, conteudo, imagemURL };
   } catch (err) {
     console.log("❌ Scraping error:", err.message);
     return null;
@@ -255,6 +262,8 @@ app.post("/api/chat", async (req, res) => {
 
   console.log("🔗 Links internos:", linksInternos || "nenhum");
 
+  const imagemOriginal = conteudoOriginal?.imagemURL || null;
+
   const conteudoParaIA = conteudoOriginal
     ? `TÍTULO ORIGINAL: ${conteudoOriginal.titulo}\n\nCONTEÚDO ORIGINAL:\n${conteudoOriginal.conteudo}`
     : `TEMA: ${mensagem}`;
@@ -294,6 +303,7 @@ Não inclua H1 (o WordPress adiciona).
 - § 1: Responde direto a pergunta principal. Palavra-chave na 1ª frase. (GEO: esse parágrafo deve ser autocontido e citável por IAs)
 - § 2: Contextualiza para quem não assistiu.
 - H2 principal: Aprofunda com 3+ parágrafos densos.
+${imagemOriginal ? `- IMAGEM NO MEIO: após o H2 principal, insira exatamente este bloco HTML: <figure><img src="${imagemOriginal}" alt="TÍTULO DO ARTIGO" style="width:100%;height:auto;border-radius:8px;margin:16px 0;" /></figure>` : ""}
 - H2 secundário: Responde a 2ª dúvida mais buscada.
 - H2 extra: Curiosidade ou contexto que agrega valor real.
 - H2 final "Vale a pena?": Opinião editorial clara + call to action.
@@ -327,9 +337,11 @@ Para ser citado por ChatGPT, Perplexity, Google AI Overview e similares:
 - Mostre opinião própria em pelo menos 2 momentos do texto (não apenas no final)
 - Inclua 1 comparação com outro título conhecido para ancoragem emocional do leitor
 - Sem listas com bullets no meio do texto; use parágrafos corridos
-- 900–1400 palavras
+- Mínimo 1000 palavras, máximo 1500 palavras
 - PROIBIDO: incrível, impactante, surpreendente, fascinante, mergulhar, explorar, aprofundar, imersivo, cativante, visceral, poderoso, magistral
 - Nunca comece frase com: "É importante", "Vale ressaltar", "Cabe destacar", "Em suma", "Portanto", "Nesse sentido"
+- PROIBIDO usar traços, travessões ou hifens como pontuação no meio de frases (nem "—", nem " - ", nem "–"). Use vírgulas ou ponto e vírgula no lugar.
+- O TÍTULO também não pode ter traço, travessão ou hífen separando partes. Use dois pontos se precisar separar.
 - Varie o ritmo: alterne frases curtas e longas. Quebre parágrafos longos.
 
 ─── LINKS ───
