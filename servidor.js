@@ -704,6 +704,8 @@ app.get("/api/stats", async (req, res) => {
 
 // ─── GOOGLE TRENDS ───────────────────────────────────────────────────────────
 
+const GEOS_MUNDO = ["BR", "US", "GB", "IN", "AU"];
+
 const NICHOS_KEYWORDS = {
   rl: [
     "filme", "filmes", "cinema", "netflix", "hbo", "disney", "amazon prime", "apple tv",
@@ -714,14 +716,15 @@ const NICHOS_KEYWORDS = {
     "livros", "romance", "ficção científica", "autor", "autora", "bestseller", "adaptação",
     "marvel", "dc", "pixar", "dreamworks", "universal", "warner", "sony pictures",
     "trailer", "lançamento", "estreia", "bilheteria", "streaming", "temporada final",
-    "season", "movie", "film", "actor", "actress", "series", "show", "anime"
+    "season", "movie", "film", "actor", "actress", "series", "show", "anime", "box office",
+    "premiere", "canceled", "renewed", "spinoff", "prequel", "sequel", "reboot"
   ],
   doramania: [
     "dorama", "kdrama", "k-drama", "drama coreano", "drama chinês", "drama japonês",
     "drama taiwanês", "cdrama", "jdrama", "tdrama", "netflix korea", "tving", "wavve",
     "viki", "youku", "iqiyi", "coreano", "coréia", "china", "japão", "taiwan", "tailândia",
     "webtoon", "manhwa", "manga", "kpop", "k-pop", "ator coreano", "atriz coreana",
-    "série asiática", "asian drama", "korean drama"
+    "série asiática", "asian drama", "korean drama", "chinese drama", "japanese drama"
   ]
 };
 
@@ -744,12 +747,55 @@ async function buscarGoogleTrends(geo = "BR") {
       const trafico = item.match(/<ht:approx_traffic>(.*?)<\/ht:approx_traffic>/)?.[1] || "";
       const newsUrl = (item.match(/<ht:news_item_url><!\[CDATA\[(.*?)\]\]><\/ht:news_item_url>/) || item.match(/<ht:news_item_url>(.*?)<\/ht:news_item_url>/))?.[1] || "";
       const newsTitle = (item.match(/<ht:news_item_title><!\[CDATA\[(.*?)\]\]><\/ht:news_item_title>/) || item.match(/<ht:news_item_title>(.*?)<\/ht:news_item_title>/))?.[1]?.trim() || "";
-      return { titulo, trafico, newsTitle, newsUrl };
+      return { titulo, trafico, newsTitle, newsUrl, geo };
     }).filter(t => t.titulo);
   } catch (err) {
-    console.log("❌ Trends RSS error:", err.message);
+    console.log(`❌ Trends RSS error [${geo}]:`, err.message);
     return [];
   }
+}
+
+async function buscarTrendsMundo(geos = ["BR", "US"]) {
+  const resultados = await Promise.allSettled(geos.map(g => buscarGoogleTrends(g)));
+  const vistos = new Set();
+  const todos = [];
+  for (const r of resultados) {
+    if (r.status !== "fulfilled") continue;
+    for (const trend of r.value) {
+      const chave = trend.titulo.toLowerCase().replace(/\W/g, "");
+      if (!vistos.has(chave)) {
+        vistos.add(chave);
+        todos.push(trend);
+      }
+    }
+  }
+  return todos;
+}
+
+// ─── FILA DE APROVAÇÃO ────────────────────────────────────────────────────────
+
+let filaId = 0;
+const fila = []; // posts gerados aguardando aprovação manual
+
+function adicionarFila(postData, trend, blogId) {
+  if (fila.length >= 30) fila.pop(); // descarta o mais antigo se cheia
+  fila.unshift({
+    id: ++filaId,
+    criadoEm: new Date().toISOString(),
+    trend: trend.titulo,
+    trendTrafico: trend.trafico,
+    trendGeo: trend.geo || "BR",
+    blogId,
+    titulo: postData.titulo,
+    slug: postData.slug,
+    categoria: postData.categoria,
+    palavraChave: postData.palavraChave,
+    metaDescription: postData.metaDescription,
+    nomeBusca: postData.nomeBusca,
+    nomeBuscaEN: postData.nomeBuscaEN,
+    html: postData.html
+  });
+  logPiloto(`📥 Fila: "${postData.titulo}" aguardando aprovação (${fila.length} na fila)`);
 }
 
 // ─── AUTOPILOT ────────────────────────────────────────────────────────────────
@@ -759,6 +805,8 @@ const autopilot = {
   timer: null,
   blogId: "rl",
   intervalMinutos: 60,
+  modo: "fila",        // "fila" = aguarda aprovação | "auto" = agenda direto
+  geos: ["BR", "US"],  // países para buscar trends
   ultimaExecucao: null,
   ultimoTrend: null,
   postsGerados: 0,
@@ -773,72 +821,71 @@ function logPiloto(msg) {
 }
 
 async function executarCicloAutopilot() {
-  logPiloto("Iniciando ciclo...");
+  logPiloto(`Ciclo iniciado | geos: ${autopilot.geos.join("+")} | modo: ${autopilot.modo}`);
   try {
-    const todos = await buscarGoogleTrends("BR");
-    if (!todos.length) return logPiloto("Nenhum trend encontrado no RSS");
+    const todos = await buscarTrendsMundo(autopilot.geos);
+    if (!todos.length) return logPiloto("Nenhum trend encontrado");
 
     const relevantes = todos.filter(t => isTrendRelevante(t, autopilot.blogId));
     if (!relevantes.length) {
-      logPiloto(`Nenhum dos ${todos.length} trends é relevante para o nicho de entretenimento`);
+      logPiloto(`Sem trends de entretenimento entre ${todos.length} encontrados`);
       return;
     }
 
-    const trend = relevantes[0];
-    autopilot.ultimoTrend = trend.titulo;
-    logPiloto(`Trend relevante: "${trend.titulo}" (${trend.trafico})`);
+    // Evita repetir trend que já está na fila
+    const titulosNaFila = new Set(fila.map(f => f.trend.toLowerCase()));
+    const candidato = relevantes.find(t => !titulosNaFila.has(t.titulo.toLowerCase())) || relevantes[0];
 
-    if (!trend.newsUrl) return logPiloto("Trend sem URL de notícia, pulando");
+    autopilot.ultimoTrend = candidato.titulo;
+    logPiloto(`Trend: "${candidato.titulo}" (${candidato.trafico} | ${candidato.geo})`);
+
+    if (!candidato.newsUrl) return logPiloto("Trend sem URL de notícia, pulando");
 
     const chatRes = await fetch("http://localhost:3001/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mensagem: trend.newsUrl, blogId: autopilot.blogId })
+      body: JSON.stringify({ mensagem: candidato.newsUrl, blogId: autopilot.blogId })
     });
     const postData = await chatRes.json();
 
     if (!postData.titulo || !postData.html) {
-      return logPiloto(`Geração falhou: ${postData.html?.substring(0, 80) || postData.erro || "sem título"}`);
+      return logPiloto(`Geração falhou: ${postData.erro || "sem título"}`);
     }
 
-    logPiloto(`Post gerado: "${postData.titulo}" — agendando...`);
-
-    const agendarRes = await fetch("http://localhost:3001/api/agendar", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        titulo: postData.titulo,
-        conteudo: postData.html,
-        slug: postData.slug,
-        categoria: postData.categoria,
-        metaDescription: postData.metaDescription,
-        palavraChave: postData.palavraChave,
-        nomeBusca: postData.nomeBusca,
-        nomeBuscaEN: postData.nomeBuscaEN,
-        blogId: autopilot.blogId
-      })
-    });
-    const agendarData = await agendarRes.json();
-
-    if (agendarData.sucesso) {
-      autopilot.ultimaExecucao = new Date().toISOString();
-      autopilot.postsGerados++;
-      logPiloto(`✅ "${postData.titulo}" agendado para ${agendarData.agendadoPara}`);
+    if (autopilot.modo === "fila") {
+      adicionarFila(postData, candidato, autopilot.blogId);
     } else {
-      logPiloto(`❌ Agendamento falhou: ${agendarData.erro}`);
+      const agendarRes = await fetch("http://localhost:3001/api/agendar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          titulo: postData.titulo, conteudo: postData.html, slug: postData.slug,
+          categoria: postData.categoria, metaDescription: postData.metaDescription,
+          palavraChave: postData.palavraChave, nomeBusca: postData.nomeBusca,
+          nomeBuscaEN: postData.nomeBuscaEN, blogId: autopilot.blogId
+        })
+      });
+      const agendarData = await agendarRes.json();
+      if (agendarData.sucesso) {
+        autopilot.ultimaExecucao = new Date().toISOString();
+        autopilot.postsGerados++;
+        logPiloto(`✅ "${postData.titulo}" agendado para ${agendarData.agendadoPara}`);
+      } else {
+        logPiloto(`❌ Agendamento: ${agendarData.erro}`);
+      }
     }
   } catch (err) {
     logPiloto(`Erro: ${err.message}`);
   }
 }
 
-// ─── ROTAS DE TRENDS E AUTOPILOT ─────────────────────────────────────────────
+// ─── ROTAS DE TRENDS, FILA E AUTOPILOT ───────────────────────────────────────
 
 app.get("/api/trends", async (req, res) => {
   try {
-    const geo = req.query.geo || "BR";
     const blogId = req.query.blogId || "rl";
-    const trends = await buscarGoogleTrends(geo);
+    const geos = req.query.geos ? req.query.geos.split(",") : ["BR", "US"];
+    const trends = await buscarTrendsMundo(geos);
     const comRelevancia = trends.map(t => ({ ...t, relevante: isTrendRelevante(t, blogId) }));
     res.json({ trends: comRelevancia });
   } catch (err) {
@@ -846,38 +893,85 @@ app.get("/api/trends", async (req, res) => {
   }
 });
 
+app.get("/api/fila", (req, res) => {
+  res.json({ fila, total: fila.length });
+});
+
+app.post("/api/fila/:id/aprovar", async (req, res) => {
+  const item = fila.find(f => f.id === parseInt(req.params.id));
+  if (!item) return res.status(404).json({ erro: "Item não encontrado na fila" });
+
+  try {
+    const agendarRes = await fetch("http://localhost:3001/api/agendar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        titulo: item.titulo, conteudo: item.html, slug: item.slug,
+        categoria: item.categoria, metaDescription: item.metaDescription,
+        palavraChave: item.palavraChave, nomeBusca: item.nomeBusca,
+        nomeBuscaEN: item.nomeBuscaEN, blogId: item.blogId
+      })
+    });
+    const data = await agendarRes.json();
+    if (data.sucesso) {
+      fila.splice(fila.indexOf(item), 1);
+      autopilot.postsGerados++;
+      autopilot.ultimaExecucao = new Date().toISOString();
+      logPiloto(`✅ Aprovado: "${item.titulo}" → ${data.agendadoPara}`);
+      res.json({ sucesso: true, agendadoPara: data.agendadoPara });
+    } else {
+      res.json({ sucesso: false, erro: data.erro });
+    }
+  } catch (err) {
+    res.status(500).json({ erro: err.message });
+  }
+});
+
+app.post("/api/fila/:id/descartar", (req, res) => {
+  const idx = fila.findIndex(f => f.id === parseInt(req.params.id));
+  if (idx === -1) return res.status(404).json({ erro: "Item não encontrado" });
+  const [item] = fila.splice(idx, 1);
+  logPiloto(`🗑️ Descartado: "${item.titulo}"`);
+  res.json({ sucesso: true });
+});
+
 app.get("/api/autopilot/status", (req, res) => {
   res.json({
     ativo: autopilot.ativo,
     blogId: autopilot.blogId,
     intervalMinutos: autopilot.intervalMinutos,
+    modo: autopilot.modo,
+    geos: autopilot.geos,
     ultimaExecucao: autopilot.ultimaExecucao,
     ultimoTrend: autopilot.ultimoTrend,
     postsGerados: autopilot.postsGerados,
+    naFila: fila.length,
     log: autopilot.log
   });
 });
 
 app.post("/api/autopilot/start", (req, res) => {
-  const { blogId, intervalMinutos } = req.body;
+  const { blogId, intervalMinutos, modo, geos } = req.body;
   if (autopilot.timer) clearInterval(autopilot.timer);
 
   autopilot.blogId = blogId || "rl";
   autopilot.intervalMinutos = Math.max(10, parseInt(intervalMinutos) || 60);
+  autopilot.modo = modo === "auto" ? "auto" : "fila";
+  autopilot.geos = Array.isArray(geos) && geos.length ? geos : ["BR", "US"];
   autopilot.ativo = true;
 
   executarCicloAutopilot();
   autopilot.timer = setInterval(executarCicloAutopilot, autopilot.intervalMinutos * 60 * 1000);
 
-  logPiloto(`Autopilot iniciado | blog: ${autopilot.blogId} | intervalo: ${autopilot.intervalMinutos}min`);
-  res.json({ sucesso: true, intervalMinutos: autopilot.intervalMinutos, blogId: autopilot.blogId });
+  logPiloto(`Iniciado | blog: ${autopilot.blogId} | modo: ${autopilot.modo} | geos: ${autopilot.geos.join("+")} | ${autopilot.intervalMinutos}min`);
+  res.json({ sucesso: true, ...autopilot, timer: undefined });
 });
 
 app.post("/api/autopilot/stop", (req, res) => {
   if (autopilot.timer) clearInterval(autopilot.timer);
   autopilot.timer = null;
   autopilot.ativo = false;
-  logPiloto("Autopilot desligado");
+  logPiloto("Desligado");
   res.json({ sucesso: true });
 });
 
