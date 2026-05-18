@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import Sidebar from "./components/Sidebar";
 import Chat from "./components/Chat";
 import Dashboard from "./components/Dashboard";
+import Trends from "./components/Trends";
 
 function App() {
   const [chatKey, setChatKey] = useState(0);
@@ -10,6 +11,7 @@ function App() {
   });
   const [blogId, setBlogId] = useState("rl");
   const [sessaoAtiva, setSessaoAtiva] = useState(null);
+  const [trendUrl, setTrendUrl] = useState(null);
 
   useEffect(() => {
     localStorage.setItem("robo_historico", JSON.stringify(historico));
@@ -40,7 +42,8 @@ function App() {
       <Sidebar onNovo={novaConversa} historico={historico} onSelect={abrirSessao} />
       <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden" }}>
         <Dashboard blogId={blogId} />
-        <Chat key={chatKey} onPostGerado={adicionarHistorico} blogId={blogId} onBlogChange={setBlogId} sessaoInicial={sessaoAtiva} />
+        <Trends blogId={blogId} onSelect={(url) => { setTrendUrl(url); novaConversa(); }} />
+        <Chat key={chatKey} onPostGerado={adicionarHistorico} blogId={blogId} onBlogChange={setBlogId} sessaoInicial={sessaoAtiva} trendUrl={trendUrl} onTrendUrlUsed={() => setTrendUrl(null)} />
       </div>
     </div>
   );

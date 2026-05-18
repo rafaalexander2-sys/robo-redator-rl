@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
@@ -7,7 +7,7 @@ const BLOGS = [
   { id: "doramania", nome: "Doramania" }
 ];
 
-export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial }) {
+export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial, trendUrl, onTrendUrlUsed }) {
   const [mensagem, setMensagem] = useState("");
   const [historico, setHistorico] = useState(sessaoInicial?.mensagens || []);
   const [carregando, setCarregando] = useState(false);
@@ -15,25 +15,30 @@ export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial
   const [sessaoId] = useState(sessaoInicial?.id || Date.now());
   const enviandoRef = useRef(false);
 
+  useEffect(() => {
+    if (trendUrl && !carregando && !enviandoRef.current) {
+      onTrendUrlUsed?.();
+      enviarComUrl(trendUrl);
+    }
+  }, [trendUrl]);
+
   function salvarSessao(msgs) {
     const titulo = msgs.findLast(m => m.titulo)?.titulo;
     if (titulo && onPostGerado) onPostGerado(titulo, sessaoId, msgs);
   }
 
-  async function enviar() {
-    if (!mensagem || carregando || enviandoRef.current) return;
+  async function enviarComUrl(url) {
+    if (carregando || enviandoRef.current) return;
     enviandoRef.current = true;
-    const texto = mensagem;
-    setMensagem("");
     setCarregando(true);
-    const novo = [...historico, { tipo: "user", texto }];
+    const novo = [...historico, { tipo: "user", texto: url }];
     setHistorico(novo);
 
     try {
       const response = await fetch(`${API}/api/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mensagem: texto, blogId })
+        body: JSON.stringify({ mensagem: url, blogId })
       });
       const data = await response.json();
       const atualizado = [...novo, { tipo: "bot", ...data }];
@@ -46,6 +51,13 @@ export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial
 
     setCarregando(false);
     enviandoRef.current = false;
+  }
+
+  async function enviar() {
+    if (!mensagem || carregando || enviandoRef.current) return;
+    const texto = mensagem;
+    setMensagem("");
+    await enviarComUrl(texto);
   }
 
   async function revisar(post) {
