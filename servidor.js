@@ -66,19 +66,47 @@ function getCategoriaId(blog, categoria) {
 
 async function resolverRedirect(url) {
   try {
-    const res = await fetch(url, {
-      method: "GET",
-      redirect: "follow",
-      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
-      signal: AbortSignal.timeout(8000)
-    });
+    const headers = {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+      "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8"
+    };
+
+    const res = await fetch(url, { redirect: "follow", headers, signal: AbortSignal.timeout(10000) });
     const finalUrl = res.url;
-    if (finalUrl && finalUrl !== url) {
-      console.log(`🔀 Redirect: ${url.substring(0, 60)}... → ${finalUrl}`);
+
+    // Se ainda estiver no Google, tenta extrair a URL real do HTML
+    if (finalUrl.includes("google.com")) {
+      const html = await res.text();
+
+      // Padrão 1: data-n-au (Google News cria este atributo com a URL do artigo)
+      const dataNAu = html.match(/data-n-au="([^"]+)"/);
+      if (dataNAu) return decodeURIComponent(dataNAu[1]);
+
+      // Padrão 2: meta refresh
+      const metaRefresh = html.match(/content=["'][^"']*url=([^"'\s&]+)/i);
+      if (metaRefresh) {
+        const u = decodeURIComponent(metaRefresh[1]);
+        if (!u.includes("google.com")) return u;
+      }
+
+      // Padrão 3: window.location
+      const winLoc = html.match(/window\.location(?:\.href)?\s*=\s*["']([^"']+)["']/);
+      if (winLoc && !winLoc[1].includes("google.com")) return winLoc[1];
+
+      // Padrão 4: og:url
+      const ogUrl = html.match(/<meta[^>]+(?:property=["']og:url["'][^>]+content|content=["']([^"']+)["'][^>]+property=["']og:url["'])=["']([^"']+)["']/i);
+      const ogUrlVal = ogUrl?.[2] || ogUrl?.[1];
+      if (ogUrlVal && !ogUrlVal.includes("google.com")) return ogUrlVal;
+
+      console.log(`⚠️ Redirect Google News não resolveu, URL final: ${finalUrl}`);
       return finalUrl;
     }
-    return url;
-  } catch {
+
+    console.log(`🔀 ${url.substring(0, 50)} → ${finalUrl}`);
+    return finalUrl;
+  } catch (err) {
+    console.log(`⚠️ resolverRedirect erro: ${err.message}`);
     return url;
   }
 }
@@ -88,6 +116,11 @@ async function scraparURL(url) {
     // Resolve redirecionamentos do Google News antes de raspar
     if (url.includes("news.google.com")) {
       url = await resolverRedirect(url);
+      // Se ainda ficou no Google, avisa
+      if (url.includes("google.com")) {
+        console.log("⚠️ Não foi possível resolver URL do Google News");
+        return null;
+      }
     }
 
     console.log("🔍 Scraping:", url);
@@ -1061,6 +1094,14 @@ app.post("/api/autopilot/stop", (req, res) => {
   autopilot.ativo = false;
   logPiloto("Desligado");
   res.json({ sucesso: true });
+});
+
+// Diagnóstico: testa se o redirect do Google News funciona
+app.get("/api/debug/redirect", async (req, res) => {
+  const url = req.query.url;
+  if (!url) return res.json({ erro: "Passe ?url=..." });
+  const resolvida = await resolverRedirect(url);
+  res.json({ original: url, resolvida, mudou: resolvida !== url });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
