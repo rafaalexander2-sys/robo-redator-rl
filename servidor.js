@@ -803,99 +803,87 @@ app.get("/api/stats", async (req, res) => {
   }
 });
 
-// ─── NOTÍCIAS POR NICHO (Google News RSS — funciona em qualquer servidor) ─────
+// ─── NOTÍCIAS POR NICHO (RSS direto de sites de entretenimento) ───────────────
 
-// Buscas por nicho: cada query retorna notícias frescas do tema
-const QUERIES_NICHO = {
+// RSS feeds diretos — sem redirect, sem bloqueio de datacenter
+const RSS_FEEDS = {
   rl: [
-    { q: "netflix série filme 2025", label: "Netflix" },
-    { q: "cinema estreia bilheteria", label: "Cinema" },
-    { q: "hbo max disney plus apple tv série", label: "Streaming" },
-    { q: "marvel dc filme série trailer", label: "Marvel/DC" },
-    { q: "oscar emmy bafta prêmio ator atriz", label: "Premiações" },
-    { q: "livro bestseller lançamento adaptação", label: "Livros" },
-    { q: "movie box office premiere 2025", label: "Box Office" },
-    { q: "TV series canceled renewed season finale", label: "Séries EUA" }
+    { url: "https://collider.com/feed/", label: "Collider" },
+    { url: "https://screenrant.com/feed/", label: "Screen Rant" },
+    { url: "https://variety.com/feed/", label: "Variety" },
+    { url: "https://deadline.com/feed/", label: "Deadline" },
+    { url: "https://www.hollywoodreporter.com/feed/", label: "Hollywood Reporter" },
+    { url: "https://www.adorocinema.com/noticias/rss/", label: "AdoroCinema" }
   ],
   doramania: [
-    { q: "kdrama korean drama netflix 2025", label: "KDrama" },
-    { q: "dorama coreano estreia temporada", label: "Doramas BR" },
-    { q: "chinese drama cdrama 2025", label: "CDrama" },
-    { q: "japanese drama jdrama anime 2025", label: "JDrama" },
-    { q: "kpop idol drama tving wavve", label: "Kpop/Drama" }
+    { url: "https://www.soompi.com/feed", label: "Soompi" },
+    { url: "https://collider.com/feed/", label: "Collider" },
+    { url: "https://screenrant.com/feed/", label: "Screen Rant" }
   ]
 };
 
-const RSS_HEADERS = {
-  "User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
-  "Accept": "application/rss+xml, application/xml, text/xml, */*",
-  "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8"
+const KEYWORDS_NICHO = {
+  rl: ["film", "movie", "serie", "série", "season", "netflix", "hbo", "disney", "trailer",
+       "cinema", "streaming", "emmy", "oscar", "actor", "actress", "ator", "atriz",
+       "livro", "book", "marvel", "dc", "premiere", "canceled", "renewed", "box office"],
+  doramania: ["drama", "kdrama", "korean", "k-drama", "dorama", "chinese", "japanese",
+              "webtoon", "manhwa", "netflix", "tving", "disney", "kpop", "k-pop", "anime"]
 };
 
-function parseRssItems(xml, fonte) {
+const RSS_HEADERS = {
+  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+  "Accept": "application/rss+xml, application/xml, text/xml, */*"
+};
+
+function parseRssItems(xml, label) {
   const items = xml.match(/<item>([\s\S]*?)<\/item>/g) || [];
-  return items.slice(0, 8).map(item => {
+  return items.slice(0, 10).map(item => {
     const titulo = (item.match(/<title><!\[CDATA\[(.*?)\]\]><\/title>/) || item.match(/<title>(.*?)<\/title>/))?.[1]?.trim() || "";
-    const link = (item.match(/<link>(.*?)<\/link>/) || item.match(/<guid[^>]*>(.*?)<\/guid>/))?.[1]?.trim() || "";
-    const fonte_nome = item.match(/<source[^>]*>(.*?)<\/source>/)?.[1]?.trim() || fonte;
-    const pubDate = item.match(/<pubDate>(.*?)<\/pubDate>/)?.[1]?.trim() || "";
-    return { titulo, newsUrl: link, fonte: fonte_nome, pubDate, relevante: true };
-  }).filter(t => t.titulo && t.newsUrl);
+    const link = (item.match(/<link><!\[CDATA\[(.*?)\]\]><\/link>/) ||
+                  item.match(/<link>(https?:\/\/[^<]+)<\/link>/) ||
+                  item.match(/<guid[^>]*isPermaLink="true"[^>]*>(.*?)<\/guid>/))?.[1]?.trim() || "";
+    return { titulo, newsUrl: link, label, relevante: true };
+  }).filter(t => t.titulo && t.newsUrl && t.newsUrl.startsWith("http"));
 }
 
-async function buscarNoticiasPorNicho(blogId, geo = "BR") {
-  const lang = geo === "BR" ? "pt-BR" : "en-US";
-  const ceid = geo === "BR" ? "BR:pt" : "US:en";
-  const queries = QUERIES_NICHO[blogId] || QUERIES_NICHO.rl;
+function isNoticiaRelevante(noticia, blogId) {
+  const texto = noticia.titulo.toLowerCase();
+  return (KEYWORDS_NICHO[blogId] || KEYWORDS_NICHO.rl).some(kw => texto.includes(kw));
+}
 
-  // Busca as primeiras 4 queries em paralelo
+async function buscarNoticiasPorNicho(blogId) {
+  const feeds = RSS_FEEDS[blogId] || RSS_FEEDS.rl;
+
   const resultados = await Promise.allSettled(
-    queries.slice(0, 4).map(async ({ q, label }) => {
-      const url = `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=${lang}&gl=${geo}&ceid=${ceid}`;
+    feeds.map(async ({ url, label }) => {
       const res = await fetch(url, { headers: RSS_HEADERS, signal: AbortSignal.timeout(12000) });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) throw new Error(`${label}: HTTP ${res.status}`);
       const xml = await res.text();
-      const items = parseRssItems(xml, label);
-      return items.map(it => ({ ...it, label, geo }));
+      return parseRssItems(xml, label);
     })
   );
 
-  // Deduplica por URL
   const vistos = new Set();
   const todos = [];
   for (const r of resultados) {
-    if (r.status !== "fulfilled") { console.log("⚠️ Google News query falhou:", r.reason?.message); continue; }
+    if (r.status !== "fulfilled") { console.log("⚠️ Feed falhou:", r.reason?.message); continue; }
     for (const item of r.value) {
-      const chave = item.newsUrl;
-      if (!vistos.has(chave)) {
-        vistos.add(chave);
-        todos.push(item);
-      }
-    }
-  }
-  console.log(`✅ Google News: ${todos.length} notícias para ${blogId} [${geo}]`);
-  return todos;
-}
-
-// Mantém compatibilidade com autopilot que chama buscarTrendsMundo
-async function buscarTrendsMundo(geos = ["BR", "US"], blogId = "rl") {
-  const resultados = await Promise.allSettled(geos.map(g => buscarNoticiasPorNicho(blogId, g)));
-  const vistos = new Set();
-  const todos = [];
-  for (const r of resultados) {
-    if (r.status !== "fulfilled") continue;
-    for (const item of r.value) {
-      if (!vistos.has(item.newsUrl)) {
+      if (!vistos.has(item.newsUrl) && isNoticiaRelevante(item, blogId)) {
         vistos.add(item.newsUrl);
         todos.push(item);
       }
     }
   }
+  console.log(`✅ RSS direto: ${todos.length} notícias para ${blogId}`);
   return todos;
 }
 
-// isTrendRelevante mantido para compatibilidade (agora todos já são relevantes)
-function isTrendRelevante(trend) { return true; }
+async function buscarTrendsMundo(geos = ["BR"], blogId = "rl") {
+  return buscarNoticiasPorNicho(blogId);
+}
+
+// isTrendRelevante mantido para compatibilidade
+function isTrendRelevante() { return true; }
 
 // ─── FILA DE APROVAÇÃO ────────────────────────────────────────────────────────
 
