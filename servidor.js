@@ -149,31 +149,50 @@ async function buscarPostsExistentes(blog, termo) {
 }
 
 async function buscarImagemTMDb(titulo) {
+  if (!titulo) return null;
   try {
-    const linguas = ["pt-BR", "en-US"];
-    const nomeSimples = titulo.split(" ").slice(0, 3).join(" ");
+    // Tenta com nome completo primeiro, depois simplifica se precisar
+    const tentativas = [
+      titulo.trim(),
+      titulo.trim().replace(/\s*:.*$/, "").trim(), // remove subtítulo após ":"
+      titulo.trim().split(" ").slice(0, 4).join(" ") // últimas 4 palavras como fallback
+    ].filter((v, i, a) => a.indexOf(v) === i); // deduplica
 
-    for (const lingua of linguas) {
-      const resFilme = await fetch(
-        `https://api.themoviedb.org/3/search/movie?api_key=${TMDB_KEY}&query=${encodeURIComponent(nomeSimples)}&language=${lingua}`
-      );
-      const dataFilme = await resFilme.json();
-      if (dataFilme.results?.[0]?.backdrop_path) {
-        console.log(`✅ Imagem filme (${lingua}):`, dataFilme.results[0].title);
-        return `https://image.tmdb.org/t/p/w1280${dataFilme.results[0].backdrop_path}`;
-      }
+    for (const nome of tentativas) {
+      for (const lingua of ["pt-BR", "en-US"]) {
+        // Filmes
+        const rFilme = await fetch(
+          `https://api.themoviedb.org/3/search/movie?api_key=${TMDB_KEY}&query=${encodeURIComponent(nome)}&language=${lingua}`
+        );
+        const dFilme = await rFilme.json();
+        const filme = dFilme.results?.[0];
+        if (filme) {
+          const path = filme.backdrop_path || filme.poster_path;
+          if (path) {
+            const size = filme.backdrop_path ? "w1280" : "w780";
+            console.log(`✅ Imagem filme TMDb (${lingua}): ${filme.title}`);
+            return `https://image.tmdb.org/t/p/${size}${path}`;
+          }
+        }
 
-      const resSerie = await fetch(
-        `https://api.themoviedb.org/3/search/tv?api_key=${TMDB_KEY}&query=${encodeURIComponent(nomeSimples)}&language=${lingua}`
-      );
-      const dataSerie = await resSerie.json();
-      if (dataSerie.results?.[0]?.backdrop_path) {
-        console.log(`✅ Imagem série (${lingua}):`, dataSerie.results[0].name);
-        return `https://image.tmdb.org/t/p/w1280${dataSerie.results[0].backdrop_path}`;
+        // Séries/TV
+        const rSerie = await fetch(
+          `https://api.themoviedb.org/3/search/tv?api_key=${TMDB_KEY}&query=${encodeURIComponent(nome)}&language=${lingua}`
+        );
+        const dSerie = await rSerie.json();
+        const serie = dSerie.results?.[0];
+        if (serie) {
+          const path = serie.backdrop_path || serie.poster_path;
+          if (path) {
+            const size = serie.backdrop_path ? "w1280" : "w780";
+            console.log(`✅ Imagem série TMDb (${lingua}): ${serie.name}`);
+            return `https://image.tmdb.org/t/p/${size}${path}`;
+          }
+        }
       }
     }
 
-    console.log("⚠️ Sem imagem para:", nomeSimples);
+    console.log("⚠️ TMDb sem resultado para:", titulo);
     return null;
   } catch {
     return null;
@@ -244,18 +263,36 @@ async function proximoHorarioDisponivel(blog) {
 }
 
 async function prepararPost(body) {
-  const { titulo, conteudo, slug, categoria, metaDescription, palavraChave, nomeBusca, nomeBuscaEN, blogId } = body;
+  const { titulo, conteudo, slug, categoria, metaDescription, palavraChave, nomeBusca, nomeBuscaEN, blogId, imagemArtigoUrl } = body;
   const blog = getBlog(blogId);
   const categoriaId = getCategoriaId(blog, categoria);
   const conteudoLimpo = conteudo.replace(/<h1[^>]*>.*?<\/h1>/is, "");
+  const altText = palavraChave || nomeBusca || titulo;
 
-  const termoBusca = nomeBuscaEN || nomeBusca || titulo;
-  console.log("🖼️ Buscando imagem:", termoBusca);
-  const imagemUrl = await buscarImagemTMDb(termoBusca);
+  let imagemUrl = null;
   let mediaId = null;
+
+  // 1ª prioridade: imagem do próprio artigo original (og:image scrapeada)
+  if (imagemArtigoUrl) {
+    console.log("🖼️ Usando imagem do artigo:", imagemArtigoUrl);
+    imagemUrl = imagemArtigoUrl;
+  } else {
+    // 2ª prioridade: TMDb com nome completo
+    const termoBusca = nomeBuscaEN || nomeBusca || titulo;
+    console.log("🖼️ Buscando no TMDb:", termoBusca);
+    imagemUrl = await buscarImagemTMDb(termoBusca);
+  }
+
   if (imagemUrl) {
-    mediaId = await uploadImagemWP(blog, imagemUrl, palavraChave || nomeBusca || titulo);
+    mediaId = await uploadImagemWP(blog, imagemUrl, altText);
     console.log("✅ Imagem ID:", mediaId);
+    // Se a imagem do artigo falhar no upload, tenta TMDb como fallback
+    if (!mediaId && imagemArtigoUrl) {
+      const termoBusca = nomeBuscaEN || nomeBusca || titulo;
+      console.log("⚠️ Upload falhou, tentando TMDb:", termoBusca);
+      const tmdbUrl = await buscarImagemTMDb(termoBusca);
+      if (tmdbUrl) mediaId = await uploadImagemWP(blog, tmdbUrl, altText);
+    }
   }
 
   return { blog, titulo, conteudoLimpo, slug, categoriaId, metaDescription, palavraChave, mediaId };
@@ -277,6 +314,13 @@ app.post("/api/chat", async (req, res) => {
     return res.json({
       tipo: "erro",
       html: `<p>⚠️ Este site está protegido e não conseguimos ler o conteúdo.</p><p>Tente uma dessas opções:</p><p>1. Cole o texto do artigo diretamente aqui no chat</p><p>2. Use uma URL de outro site como Collider, Variety, Screen Rant, AsianWiki, etc</p>`
+    });
+  }
+
+  if (!conteudoOriginal && mensagem.startsWith("http")) {
+    return res.json({
+      tipo: "erro",
+      html: `<p>⚠️ Não conseguimos acessar esse link.</p><p>Tente: Cole o texto do artigo diretamente aqui, ou use outra URL.</p>`
     });
   }
 
@@ -462,13 +506,13 @@ Retorne APENAS JSON válido sem markdown:
       parsed.slug = sanitizarSlug(parsed.slug, 30);
       if (parsed.metaDescription?.length > 150) parsed.metaDescription = truncarNaPalavra(parsed.metaDescription, 147);
       if (parsed.palavraChave?.length > 7) parsed.palavraChave = parsed.palavraChave.trim().substring(0, 7).trimEnd();
-      res.json({ tipo: "post", blogNome: blog.nome, modeloUsado, ...parsed, blogId });
+      res.json({ tipo: "post", blogNome: blog.nome, modeloUsado, imagemArtigoUrl: imagemOriginal, ...parsed, blogId });
     } catch {
       const jsonMatch = resposta.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         try {
           const parsed = JSON.parse(jsonMatch[0]);
-          res.json({ tipo: "post", blogNome: blog.nome, modeloUsado, ...parsed, blogId });
+          res.json({ tipo: "post", blogNome: blog.nome, modeloUsado, imagemArtigoUrl: imagemOriginal, ...parsed, blogId });
         } catch {
           res.json({ tipo: "texto", html: resposta });
         }
@@ -793,6 +837,7 @@ function adicionarFila(postData, trend, blogId) {
     metaDescription: postData.metaDescription,
     nomeBusca: postData.nomeBusca,
     nomeBuscaEN: postData.nomeBuscaEN,
+    imagemArtigoUrl: postData.imagemArtigoUrl || null,
     html: postData.html
   });
   logPiloto(`📥 Fila: "${postData.titulo}" aguardando aprovação (${fila.length} na fila)`);
@@ -909,7 +954,8 @@ app.post("/api/fila/:id/aprovar", async (req, res) => {
         titulo: item.titulo, conteudo: item.html, slug: item.slug,
         categoria: item.categoria, metaDescription: item.metaDescription,
         palavraChave: item.palavraChave, nomeBusca: item.nomeBusca,
-        nomeBuscaEN: item.nomeBuscaEN, blogId: item.blogId
+        nomeBuscaEN: item.nomeBuscaEN, imagemArtigoUrl: item.imagemArtigoUrl || null,
+        blogId: item.blogId
       })
     });
     const data = await agendarRes.json();

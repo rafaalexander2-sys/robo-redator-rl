@@ -98,6 +98,7 @@ export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial
           palavraChave: post.palavraChave,
           nomeBusca: post.nomeBusca,
           nomeBuscaEN: post.nomeBuscaEN,
+          imagemArtigoUrl: post.imagemArtigoUrl || null,
           blogId: blogId
         })
       });
@@ -181,14 +182,14 @@ export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial
                         </button>
                       )}
                       <button
-                        onClick={() => acao(m.revisado || m, "agendar")}
+                        onClick={() => acao({ ...(m.revisado || m), imagemArtigoUrl: m.imagemArtigoUrl }, "agendar")}
                         disabled={processando !== null}
                         style={{ background: "#1e1e1e", border: "1px solid #f5c518", padding: "8px 16px", borderRadius: 8, color: "#f5c518", fontWeight: "bold", cursor: "pointer", fontSize: 13 }}
                       >
                         {processando === "agendar" ? "..." : "Agendar"}
                       </button>
                       <button
-                        onClick={() => acao(m.revisado || m, "publicar")}
+                        onClick={() => acao({ ...(m.revisado || m), imagemArtigoUrl: m.imagemArtigoUrl }, "publicar")}
                         disabled={processando !== null}
                         style={{ background: "#f5c518", border: "none", padding: "8px 16px", borderRadius: 8, color: "#000", fontWeight: "bold", cursor: "pointer", fontSize: 13 }}
                       >
