@@ -64,8 +64,32 @@ function getCategoriaId(blog, categoria) {
   return cats[key] || Object.values(cats)[0];
 }
 
+async function resolverRedirect(url) {
+  try {
+    const res = await fetch(url, {
+      method: "GET",
+      redirect: "follow",
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
+      signal: AbortSignal.timeout(8000)
+    });
+    const finalUrl = res.url;
+    if (finalUrl && finalUrl !== url) {
+      console.log(`🔀 Redirect: ${url.substring(0, 60)}... → ${finalUrl}`);
+      return finalUrl;
+    }
+    return url;
+  } catch {
+    return url;
+  }
+}
+
 async function scraparURL(url) {
   try {
+    // Resolve redirecionamentos do Google News antes de raspar
+    if (url.includes("news.google.com")) {
+      url = await resolverRedirect(url);
+    }
+
     console.log("🔍 Scraping:", url);
     const res = await fetch(url, {
       headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" }
