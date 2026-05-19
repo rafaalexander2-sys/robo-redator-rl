@@ -746,75 +746,99 @@ app.get("/api/stats", async (req, res) => {
   }
 });
 
-// ─── GOOGLE TRENDS ───────────────────────────────────────────────────────────
+// ─── NOTÍCIAS POR NICHO (Google News RSS — funciona em qualquer servidor) ─────
 
-const GEOS_MUNDO = ["BR", "US", "GB", "IN", "AU"];
-
-const NICHOS_KEYWORDS = {
+// Buscas por nicho: cada query retorna notícias frescas do tema
+const QUERIES_NICHO = {
   rl: [
-    "filme", "filmes", "cinema", "netflix", "hbo", "disney", "amazon prime", "apple tv",
-    "paramount", "star+", "globoplay", "telecine", "mubi", "série", "series", "temporada",
-    "episódio", "episodio", "seriado", "novela", "minissérie", "dorama", "kdrama", "k-drama",
-    "drama coreano", "drama chinês", "drama japonês", "webtoon", "oscar", "cannes",
-    "globo de ouro", "emmy", "bafta", "ator", "atriz", "diretor", "diretora", "livro",
-    "livros", "romance", "ficção científica", "autor", "autora", "bestseller", "adaptação",
-    "marvel", "dc", "pixar", "dreamworks", "universal", "warner", "sony pictures",
-    "trailer", "lançamento", "estreia", "bilheteria", "streaming", "temporada final",
-    "season", "movie", "film", "actor", "actress", "series", "show", "anime", "box office",
-    "premiere", "canceled", "renewed", "spinoff", "prequel", "sequel", "reboot"
+    { q: "netflix série filme 2025", label: "Netflix" },
+    { q: "cinema estreia bilheteria", label: "Cinema" },
+    { q: "hbo max disney plus apple tv série", label: "Streaming" },
+    { q: "marvel dc filme série trailer", label: "Marvel/DC" },
+    { q: "oscar emmy bafta prêmio ator atriz", label: "Premiações" },
+    { q: "livro bestseller lançamento adaptação", label: "Livros" },
+    { q: "movie box office premiere 2025", label: "Box Office" },
+    { q: "TV series canceled renewed season finale", label: "Séries EUA" }
   ],
   doramania: [
-    "dorama", "kdrama", "k-drama", "drama coreano", "drama chinês", "drama japonês",
-    "drama taiwanês", "cdrama", "jdrama", "tdrama", "netflix korea", "tving", "wavve",
-    "viki", "youku", "iqiyi", "coreano", "coréia", "china", "japão", "taiwan", "tailândia",
-    "webtoon", "manhwa", "manga", "kpop", "k-pop", "ator coreano", "atriz coreana",
-    "série asiática", "asian drama", "korean drama", "chinese drama", "japanese drama"
+    { q: "kdrama korean drama netflix 2025", label: "KDrama" },
+    { q: "dorama coreano estreia temporada", label: "Doramas BR" },
+    { q: "chinese drama cdrama 2025", label: "CDrama" },
+    { q: "japanese drama jdrama anime 2025", label: "JDrama" },
+    { q: "kpop idol drama tving wavve", label: "Kpop/Drama" }
   ]
 };
 
-function isTrendRelevante(trend, blogId) {
-  const texto = `${trend.titulo} ${trend.newsTitle}`.toLowerCase();
-  const keywords = NICHOS_KEYWORDS[blogId] || NICHOS_KEYWORDS.rl;
-  return keywords.some(kw => texto.includes(kw));
+const RSS_HEADERS = {
+  "User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+  "Accept": "application/rss+xml, application/xml, text/xml, */*",
+  "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8"
+};
+
+function parseRssItems(xml, fonte) {
+  const items = xml.match(/<item>([\s\S]*?)<\/item>/g) || [];
+  return items.slice(0, 8).map(item => {
+    const titulo = (item.match(/<title><!\[CDATA\[(.*?)\]\]><\/title>/) || item.match(/<title>(.*?)<\/title>/))?.[1]?.trim() || "";
+    const link = (item.match(/<link>(.*?)<\/link>/) || item.match(/<guid[^>]*>(.*?)<\/guid>/))?.[1]?.trim() || "";
+    const fonte_nome = item.match(/<source[^>]*>(.*?)<\/source>/)?.[1]?.trim() || fonte;
+    const pubDate = item.match(/<pubDate>(.*?)<\/pubDate>/)?.[1]?.trim() || "";
+    return { titulo, newsUrl: link, fonte: fonte_nome, pubDate, relevante: true };
+  }).filter(t => t.titulo && t.newsUrl);
 }
 
-async function buscarGoogleTrends(geo = "BR") {
-  try {
-    const res = await fetch(
-      `https://trends.google.com/trends/trendingsearches/daily/rss?geo=${geo}`,
-      { headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" }, signal: AbortSignal.timeout(10000) }
-    );
-    const xml = await res.text();
-    const items = xml.match(/<item>([\s\S]*?)<\/item>/g) || [];
-    return items.slice(0, 25).map(item => {
-      const titulo = (item.match(/<title><!\[CDATA\[(.*?)\]\]><\/title>/) || item.match(/<title>(.*?)<\/title>/))?.[1]?.trim() || "";
-      const trafico = item.match(/<ht:approx_traffic>(.*?)<\/ht:approx_traffic>/)?.[1] || "";
-      const newsUrl = (item.match(/<ht:news_item_url><!\[CDATA\[(.*?)\]\]><\/ht:news_item_url>/) || item.match(/<ht:news_item_url>(.*?)<\/ht:news_item_url>/))?.[1] || "";
-      const newsTitle = (item.match(/<ht:news_item_title><!\[CDATA\[(.*?)\]\]><\/ht:news_item_title>/) || item.match(/<ht:news_item_title>(.*?)<\/ht:news_item_title>/))?.[1]?.trim() || "";
-      return { titulo, trafico, newsTitle, newsUrl, geo };
-    }).filter(t => t.titulo);
-  } catch (err) {
-    console.log(`❌ Trends RSS error [${geo}]:`, err.message);
-    return [];
+async function buscarNoticiasPorNicho(blogId, geo = "BR") {
+  const lang = geo === "BR" ? "pt-BR" : "en-US";
+  const ceid = geo === "BR" ? "BR:pt" : "US:en";
+  const queries = QUERIES_NICHO[blogId] || QUERIES_NICHO.rl;
+
+  // Busca as primeiras 4 queries em paralelo
+  const resultados = await Promise.allSettled(
+    queries.slice(0, 4).map(async ({ q, label }) => {
+      const url = `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=${lang}&gl=${geo}&ceid=${ceid}`;
+      const res = await fetch(url, { headers: RSS_HEADERS, signal: AbortSignal.timeout(12000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const xml = await res.text();
+      const items = parseRssItems(xml, label);
+      return items.map(it => ({ ...it, label, geo }));
+    })
+  );
+
+  // Deduplica por URL
+  const vistos = new Set();
+  const todos = [];
+  for (const r of resultados) {
+    if (r.status !== "fulfilled") { console.log("⚠️ Google News query falhou:", r.reason?.message); continue; }
+    for (const item of r.value) {
+      const chave = item.newsUrl;
+      if (!vistos.has(chave)) {
+        vistos.add(chave);
+        todos.push(item);
+      }
+    }
   }
+  console.log(`✅ Google News: ${todos.length} notícias para ${blogId} [${geo}]`);
+  return todos;
 }
 
-async function buscarTrendsMundo(geos = ["BR", "US"]) {
-  const resultados = await Promise.allSettled(geos.map(g => buscarGoogleTrends(g)));
+// Mantém compatibilidade com autopilot que chama buscarTrendsMundo
+async function buscarTrendsMundo(geos = ["BR", "US"], blogId = "rl") {
+  const resultados = await Promise.allSettled(geos.map(g => buscarNoticiasPorNicho(blogId, g)));
   const vistos = new Set();
   const todos = [];
   for (const r of resultados) {
     if (r.status !== "fulfilled") continue;
-    for (const trend of r.value) {
-      const chave = trend.titulo.toLowerCase().replace(/\W/g, "");
-      if (!vistos.has(chave)) {
-        vistos.add(chave);
-        todos.push(trend);
+    for (const item of r.value) {
+      if (!vistos.has(item.newsUrl)) {
+        vistos.add(item.newsUrl);
+        todos.push(item);
       }
     }
   }
   return todos;
 }
+
+// isTrendRelevante mantido para compatibilidade (agora todos já são relevantes)
+function isTrendRelevante(trend) { return true; }
 
 // ─── FILA DE APROVAÇÃO ────────────────────────────────────────────────────────
 
@@ -827,7 +851,8 @@ function adicionarFila(postData, trend, blogId) {
     id: ++filaId,
     criadoEm: new Date().toISOString(),
     trend: trend.titulo,
-    trendTrafico: trend.trafico,
+    trendUrl: trend.newsUrl || "",
+    trendTrafico: trend.trafico || "",
     trendGeo: trend.geo || "BR",
     blogId,
     titulo: postData.titulo,
@@ -868,23 +893,17 @@ function logPiloto(msg) {
 async function executarCicloAutopilot() {
   logPiloto(`Ciclo iniciado | geos: ${autopilot.geos.join("+")} | modo: ${autopilot.modo}`);
   try {
-    const todos = await buscarTrendsMundo(autopilot.geos);
-    if (!todos.length) return logPiloto("Nenhum trend encontrado");
+    const todos = await buscarTrendsMundo(autopilot.geos, autopilot.blogId);
+    if (!todos.length) return logPiloto("Nenhuma notícia encontrada no Google News");
 
-    const relevantes = todos.filter(t => isTrendRelevante(t, autopilot.blogId));
-    if (!relevantes.length) {
-      logPiloto(`Sem trends de entretenimento entre ${todos.length} encontrados`);
-      return;
-    }
-
-    // Evita repetir trend que já está na fila
-    const titulosNaFila = new Set(fila.map(f => f.trend.toLowerCase()));
-    const candidato = relevantes.find(t => !titulosNaFila.has(t.titulo.toLowerCase())) || relevantes[0];
+    // Evita repetir notícia que já está na fila
+    const urlsNaFila = new Set(fila.map(f => f.trendUrl || "").filter(Boolean));
+    const candidato = todos.find(t => !urlsNaFila.has(t.newsUrl)) || todos[0];
 
     autopilot.ultimoTrend = candidato.titulo;
-    logPiloto(`Trend: "${candidato.titulo}" (${candidato.trafico} | ${candidato.geo})`);
+    logPiloto(`Notícia: "${candidato.titulo.substring(0, 60)}" [${candidato.label}|${candidato.geo}]`);
 
-    if (!candidato.newsUrl) return logPiloto("Trend sem URL de notícia, pulando");
+    if (!candidato.newsUrl) return logPiloto("Sem URL, pulando");
 
     const chatRes = await fetch("http://localhost:3001/api/chat", {
       method: "POST",
@@ -929,10 +948,9 @@ async function executarCicloAutopilot() {
 app.get("/api/trends", async (req, res) => {
   try {
     const blogId = req.query.blogId || "rl";
-    const geos = req.query.geos ? req.query.geos.split(",") : ["BR", "US"];
-    const trends = await buscarTrendsMundo(geos);
-    const comRelevancia = trends.map(t => ({ ...t, relevante: isTrendRelevante(t, blogId) }));
-    res.json({ trends: comRelevancia });
+    const geos = req.query.geos ? req.query.geos.split(",") : ["BR"];
+    const trends = await buscarTrendsMundo(geos, blogId);
+    res.json({ trends });
   } catch (err) {
     res.status(500).json({ erro: err.message });
   }
