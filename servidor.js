@@ -437,13 +437,20 @@ REGRA ABSOLUTA: Use apenas fatos do conteúdo fornecido. Jamais invente nomes, d
 
 NOME OFICIAL: Use o nome em português como divulgado no Brasil (Netflix, cinemas, etc). Se não souber, mantenha o inglês.
 
-PALAVRA-CHAVE (maximo 7 caracteres contando espacos): Escolha o termo mais buscado no Google para esse conteudo. Prioridade:
-1. Nome da serie ou filme, sempre preferencial (ex: Beef, Boys)
-2. Nome do programa ou franquia quando for o maior atrativo
-3. Nome do episodio apenas quando for o foco real da busca
-4. Nome do autor SOMENTE se for mais buscado que a obra (ex: King para Stephen King)
-NUNCA use palavras genericas como series, filmes, review, elenco como palavra-chave.
-DENSIDADE: 2% do total de palavras (aprox. 20x em 1000 palavras). Distribua naturalmente: titulo, 1o paragrafo, pelo menos 1 H2, meio e paragrafo final.
+PALAVRA-CHAVE: Escolha o termo exato que o público brasileiro digita no Google para encontrar esse conteúdo. Siga esta ordem de prioridade:
+
+1. SÉRIE ou FILME: sempre preferencial. Use o nome completo como divulgado no Brasil. Exemplos: "The Boys", "Stranger Things", "Homem-Aranha"
+2. SÉRIE + TEMPORADA (quando o artigo for sobre uma temporada específica): "The Boys T5", "Euphoria T3"
+3. SÉRIE + TEMPORADA + EPISÓDIO (quando o artigo for sobre um episódio específico): "The Boys T5E8", "Breaking Bad T4E13"
+4. NOME DO ATOR/DIRETOR: SOMENTE se ele for mais buscado que a obra (ex: "Tom Hanks", "Tarantino")
+5. FRANQUIA: quando a franquia for maior que o título (ex: "Marvel", "Star Wars")
+
+REGRAS ABSOLUTAS:
+- Mínimo 3 caracteres, máximo 30 caracteres
+- NUNCA use: "série", "filme", "review", "crítica", "análise", "elenco", "resumo" como palavra-chave isolada
+- NUNCA corte o nome pela metade — "The Bo" é errado, use "The Boys"
+- A palavra-chave definida DEVE aparecer: no título, no primeiro parágrafo (1ª ou 2ª frase), em pelo menos 1 H2, no meio do texto, no parágrafo final, na meta description, no alt e legenda da imagem
+- DENSIDADE: aproximadamente 1 ocorrência a cada 50 palavras (20 vezes em 1000 palavras). Distribua naturalmente, sem forçar.
 
 META DESCRIPTION: Maximo 150 caracteres. Conte caractere por caractere incluindo espacos e pontuacao. Se passar, reescreva mais curto, nunca entregue acima de 150. Inclua a palavra-chave e termine com gancho de curiosidade ou urgencia.
 
@@ -529,7 +536,7 @@ ${trailerEmbed ? `OBRIGATÓRIO incluir o trailer incorporado abaixo. Insira apó
 Categorias disponíveis: ${categoriasDisponiveis}
 
 Retorne APENAS JSON válido sem markdown:
-{"titulo":"máx 60 chars sem traço ou travessão","slug":"max-70-chars","categoria":"uma das categorias disponíveis","metaDescription":"máx 150 chars","palavraChave":"máx 7 chars","nomeBusca":"nome oficial em português","nomeBuscaEN":"título original em inglês sem temporada/número. Ex: The Pitt, Stranger Things","html":"..."}`;
+{"titulo":"máx 60 chars sem traço ou travessão","slug":"max-30-chars","categoria":"uma das categorias disponíveis","metaDescription":"máx 150 chars","palavraChave":"nome completo da série/filme/ator — ex: The Boys, Stranger Things T4, Tom Hanks","nomeBusca":"nome oficial em português","nomeBuscaEN":"título original em inglês sem temporada/número. Ex: The Pitt, Stranger Things","html":"..."}`;
 
     let resposta = null;
     let modeloUsado = "Claude";
@@ -598,7 +605,7 @@ Retorne APENAS JSON válido sem markdown:
     if (parsed.titulo?.length > 60) parsed.titulo = truncarNaPalavra(parsed.titulo, 57);
     parsed.slug = sanitizarSlug(parsed.slug, 30);
     if (parsed.metaDescription?.length > 150) parsed.metaDescription = truncarNaPalavra(parsed.metaDescription, 147);
-    if (parsed.palavraChave?.length > 7) parsed.palavraChave = parsed.palavraChave.trim().substring(0, 7).trimEnd();
+    parsed.palavraChave = parsed.palavraChave?.trim() || "";
     return { tipo: "post", blogNome: blog.nome, modeloUsado, imagemArtigoUrl: imagemOriginal, ...parsed, blogId };
   } catch {
     const jsonMatch = resposta.match(/\{[\s\S]*\}/);
@@ -699,7 +706,7 @@ Retorne APENAS este JSON válido sem markdown:
       if (parsed.titulo?.length > 60) parsed.titulo = truncarNaPalavra(parsed.titulo, 57);
       parsed.slug = sanitizarSlug(parsed.slug, 30);
       if (parsed.metaDescription?.length > 150) parsed.metaDescription = truncarNaPalavra(parsed.metaDescription, 147);
-      if (parsed.palavraChave?.length > 7) parsed.palavraChave = parsed.palavraChave.trim().substring(0, 7);
+      parsed.palavraChave = parsed.palavraChave?.trim() || palavraChave;
 
       // Validação real: compara original vs revisado
       const correcoes = [];
