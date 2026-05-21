@@ -18,7 +18,7 @@ const INTERVALOS = [
 export default function Trends({ blogId, onSelect }) {
   const [aberto, setAberto] = useState(false);
   const [aba, setAba] = useState("noticias");
-  const [noticias, setNoticias] = useState([]);
+  const [noticias, setNoticias] = useState({ mundo: [], brasil: [] });
   const [carregando, setCarregando] = useState(false);
   const [erroNoticias, setErroNoticias] = useState(null);
   const [fila, setFila] = useState([]);
@@ -61,8 +61,8 @@ export default function Trends({ blogId, onSelect }) {
       const res = await fetch(`${API}/api/trends?blogId=${blogId || "rl"}&geos=BR`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      setNoticias(data.trends || []);
-      if (!data.trends?.length) setErroNoticias("Nenhuma notícia encontrada.");
+      setNoticias({ mundo: data.mundo || [], brasil: data.brasil || [] });
+      if (!data.mundo?.length && !data.brasil?.length) setErroNoticias("Nenhuma notícia encontrada.");
     } catch (e) {
       setErroNoticias("Erro ao buscar notícias: " + e.message);
       setNoticias([]);
@@ -126,13 +126,6 @@ export default function Trends({ blogId, onSelect }) {
 
   const naFila = autopilot.naFila ?? fila.length;
 
-  // Agrupa notícias por label/categoria
-  const porLabel = {};
-  for (const n of noticias) {
-    if (!porLabel[n.label]) porLabel[n.label] = [];
-    porLabel[n.label].push(n);
-  }
-
   return (
     <div style={{ borderBottom: "1px solid #1e1e1e", background: "#0f0f0f" }}>
       {/* Barra colapsável */}
@@ -144,9 +137,9 @@ export default function Trends({ blogId, onSelect }) {
           📰 NOTÍCIAS DO NICHO
         </span>
 
-        {!aberto && noticias.length > 0 && (
+        {!aberto && (noticias.mundo.length > 0 || noticias.brasil.length > 0) && (
           <div style={{ display: "flex", gap: 5, flex: 1, overflow: "hidden" }}>
-            {noticias.slice(0, 4).map((n, i) => (
+            {[...noticias.mundo, ...noticias.brasil].slice(0, 4).map((n, i) => (
               <span key={i} style={{
                 fontSize: 11, background: "#1a1a0a", border: "1px solid #f5c51840",
                 color: "#aaa", padding: "2px 8px", borderRadius: 20, whiteSpace: "nowrap",
@@ -214,13 +207,16 @@ export default function Trends({ blogId, onSelect }) {
                 <div style={{ fontSize: 12, color: "#f44336", marginBottom: 8 }}>{erroNoticias}</div>
               )}
 
-              {Object.entries(porLabel).map(([label, items]) => (
-                <div key={label} style={{ marginBottom: 14 }}>
-                  <div style={{ fontSize: 10, color: "#f5c51880", letterSpacing: 1, marginBottom: 6 }}>
-                    {label.toUpperCase()}
+              {[
+                { key: "mundo", titulo: "🌎 Notícias do Mundo", cor: "#4fc3f7", items: noticias.mundo },
+                { key: "brasil", titulo: "🇧🇷 Notícias do Brasil", cor: "#69f0ae", items: noticias.brasil }
+              ].map(({ key, titulo, cor, items }) => items.length > 0 && (
+                <div key={key} style={{ marginBottom: 18 }}>
+                  <div style={{ fontSize: 11, fontWeight: "bold", color: cor, letterSpacing: 1, marginBottom: 8, paddingBottom: 4, borderBottom: `1px solid ${cor}22` }}>
+                    {titulo}
                   </div>
                   <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                    {items.slice(0, 4).map((n, i) => (
+                    {items.map((n, i) => (
                       <button
                         key={i}
                         onClick={() => onSelect(n.newsUrl)}
@@ -234,9 +230,7 @@ export default function Trends({ blogId, onSelect }) {
                         <span style={{ flex: 1, fontSize: 12, color: "#ccc", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                           {n.titulo.replace(/\s*-\s*[^-]{0,30}$/, "")}
                         </span>
-                        <span style={{ fontSize: 10, color: "#555", flexShrink: 0 }}>
-                          {n.fonte}
-                        </span>
+                        <span style={{ fontSize: 10, color: "#555", flexShrink: 0 }}>{n.label}</span>
                         <span style={{ fontSize: 11, color: "#f5c518", flexShrink: 0 }}>→</span>
                       </button>
                     ))}
@@ -244,10 +238,8 @@ export default function Trends({ blogId, onSelect }) {
                 </div>
               ))}
 
-              {noticias.length === 0 && !carregando && !erroNoticias && (
-                <p style={{ fontSize: 12, color: "#444" }}>
-                  Clique em ↻ atualizar para buscar notícias.
-                </p>
+              {noticias.mundo.length === 0 && noticias.brasil.length === 0 && !carregando && !erroNoticias && (
+                <p style={{ fontSize: 12, color: "#444" }}>Clique em ↻ atualizar para buscar notícias.</p>
               )}
             </div>
           )}
