@@ -10,7 +10,10 @@ dotenv.config({ override: true });
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
 const app = express();
-app.use(cors());
+app.use(cors({
+  origin: true,
+  credentials: true
+}));
 app.use(express.json());
 
 const TMDB_KEY = "fd6c5059c1a2962558985a314ce9a67d";
