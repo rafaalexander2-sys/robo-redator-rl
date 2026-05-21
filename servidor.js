@@ -452,6 +452,14 @@ REGRAS ABSOLUTAS:
 - A palavra-chave definida DEVE aparecer: no título, no primeiro parágrafo (1ª ou 2ª frase), em pelo menos 1 H2, no meio do texto, no parágrafo final, na meta description, no alt e legenda da imagem
 - DENSIDADE: aproximadamente 1 ocorrência a cada 50 palavras (20 vezes em 1000 palavras). Distribua naturalmente, sem forçar.
 
+TÍTULO SEO (Rank Math): Máximo absoluto de 57 caracteres contando espaços e pontuação. Conte mentalmente antes de escrever. O título deve ser escrito para caber em 57 chars naturalmente — NUNCA será cortado depois.
+
+Regras do título:
+- Inclua a palavra-chave preferencialmente no início ou nos primeiros 3 palavras
+- Use estratégias de alto CTR: número + benefício ("5 cenas que provam..."), pergunta direta ("O final de X faz sentido?"), revelação ("O que realmente acontece com..."), tensão emocional ("O erro que destruiu...")
+- Sem ponto final. Sem traço, travessão ou hífen separando partes (nem "—", nem " - ", nem "–"). Use dois pontos se precisar separar conceitos
+- Se tiver 58 chars ou mais, reescreva do zero — não corte palavras
+
 META DESCRIPTION: Maximo 150 caracteres. Conte caractere por caractere incluindo espacos e pontuacao. Se passar, reescreva mais curto, nunca entregue acima de 150. Inclua a palavra-chave e termine com gancho de curiosidade ou urgencia.
 
 SLUG: Maximo 30 caracteres no total incluindo hifens. Use apenas 3 a 4 palavras essenciais. Letras minusculas sem acento e hifens. Remova artigos, preposicoes e palavras de baixo valor (o, a, os, as, de, da, do, em, na, no, que, com, para). Exemplos corretos: "the-boys-t5-final" = 17 chars, "alien-romulus-review" = 20 chars, "beef-t2-oscar-isaac" = 19 chars. NUNCA ultrapasse 30 caracteres.
@@ -536,7 +544,7 @@ ${trailerEmbed ? `OBRIGATÓRIO incluir o trailer incorporado abaixo. Insira apó
 Categorias disponíveis: ${categoriasDisponiveis}
 
 Retorne APENAS JSON válido sem markdown:
-{"titulo":"máx 60 chars sem traço ou travessão","slug":"max-30-chars","categoria":"uma das categorias disponíveis","metaDescription":"máx 150 chars","palavraChave":"nome completo da série/filme/ator — ex: The Boys, Stranger Things T4, Tom Hanks","nomeBusca":"nome oficial em português","nomeBuscaEN":"título original em inglês sem temporada/número. Ex: The Pitt, Stranger Things","html":"..."}`;
+{"titulo":"máx 57 chars com palavra-chave e alto CTR — escrito para caber, nunca cortado","slug":"max-30-chars","categoria":"uma das categorias disponíveis","metaDescription":"máx 150 chars","palavraChave":"nome completo da série/filme/ator — ex: The Boys, Stranger Things T4, Tom Hanks","nomeBusca":"nome oficial em português","nomeBuscaEN":"título original em inglês sem temporada/número. Ex: The Pitt, Stranger Things","html":"..."}`;
 
     let resposta = null;
     let modeloUsado = "Claude";
@@ -602,7 +610,6 @@ Retorne APENAS JSON válido sem markdown:
 
   try {
     const parsed = JSON.parse(resposta);
-    if (parsed.titulo?.length > 60) parsed.titulo = truncarNaPalavra(parsed.titulo, 57);
     parsed.slug = sanitizarSlug(parsed.slug, 30);
     if (parsed.metaDescription?.length > 150) parsed.metaDescription = truncarNaPalavra(parsed.metaDescription, 147);
     parsed.palavraChave = parsed.palavraChave?.trim() || "";
@@ -631,10 +638,11 @@ REGRAS OBRIGATÓRIAS — aplique em todos os campos, sem exceção:
 
 TÍTULO:
 - Conte os caracteres do título atual: "${titulo}" = ${titulo.length} chars
-- Se tiver mais de 60 chars OU tiver traço/travessão/hífen: REESCREVA do zero
+- Se tiver mais de 57 chars OU tiver traço/travessão/hífen: REESCREVA do zero
 - Use estratégia de alto CTR: contraintuitivo, revelação, tensão emocional, pergunta ou número
+- Inclua a palavra-chave preferencialmente no início
 - Sem ponto final. Sem "—", "–", " - ". Use dois pontos se precisar separar
-- Máximo 60 caracteres
+- Máximo absoluto: 57 caracteres. Escreva para caber, não corte
 
 SLUG:
 - Slug atual: "${slug}" = ${slug.length} chars
@@ -703,7 +711,6 @@ Retorne APENAS este JSON válido sem markdown:
         parsed = JSON.parse(jsonMatch[0]);
       }
 
-      if (parsed.titulo?.length > 60) parsed.titulo = truncarNaPalavra(parsed.titulo, 57);
       parsed.slug = sanitizarSlug(parsed.slug, 30);
       if (parsed.metaDescription?.length > 150) parsed.metaDescription = truncarNaPalavra(parsed.metaDescription, 147);
       parsed.palavraChave = parsed.palavraChave?.trim() || palavraChave;
