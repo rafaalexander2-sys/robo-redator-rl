@@ -7,7 +7,12 @@ import Anthropic from "@anthropic-ai/sdk";
 
 dotenv.config({ override: true });
 
-const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+let anthropic;
+try {
+  anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+} catch {
+  console.warn("⚠️ ANTHROPIC_API_KEY não configurada — Claude desativado, usando Perplexity como primário");
+}
 
 const app = express();
 app.use(cors({
@@ -508,18 +513,25 @@ Retorne APENAS JSON válido sem markdown:
     let resposta = null;
     let modeloUsado = "Claude";
 
-    try {
-      console.log("🤖 Tentando Anthropic Claude...");
-      const message = await anthropic.messages.create({
-        model: "claude-sonnet-4-6",
-        max_tokens: 4000,
-        system: systemPrompt,
-        messages: [{ role: "user", content: conteudoParaIA }]
-      });
-      resposta = message.content[0].text;
-      console.log("✅ Anthropic respondeu");
-    } catch (errAnthropic) {
-      console.log("⚠️ Anthropic falhou:", errAnthropic.message, "| Tentando Perplexity...");
+    if (anthropic) {
+      try {
+        console.log("🤖 Tentando Anthropic Claude...");
+        const message = await anthropic.messages.create({
+          model: "claude-sonnet-4-6",
+          max_tokens: 4000,
+          system: systemPrompt,
+          messages: [{ role: "user", content: conteudoParaIA }]
+        });
+        resposta = message.content[0].text;
+        console.log("✅ Anthropic respondeu");
+      } catch (errAnthropic) {
+        console.log("⚠️ Anthropic falhou:", errAnthropic.message, "| Tentando Perplexity...");
+      }
+    } else {
+      console.log("ℹ️ Claude não disponível, usando Perplexity diretamente...");
+    }
+
+    if (!resposta) {
       modeloUsado = "Perplexity";
       const perplexityRes = await fetch("https://api.perplexity.ai/chat/completions", {
         method: "POST",
