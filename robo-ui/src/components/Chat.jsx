@@ -7,7 +7,7 @@ const BLOGS = [
   { id: "doramania", nome: "Doramania" }
 ];
 
-export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial, trendUrl, onTrendUrlUsed }) {
+export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial, trendUrl, onTrendUrlUsed, onModeloUsado }) {
   const [mensagem, setMensagem] = useState("");
   const [historico, setHistorico] = useState(sessaoInicial?.mensagens || []);
   const [carregando, setCarregando] = useState(false);
@@ -35,26 +35,32 @@ export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial
     setHistorico(novo);
 
     try {
-      const initRes = await fetch(`${API}/api/chat`, {
+      const response = await fetch(`${API}/api/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mensagem: url, blogId })
       });
-      const { jobId } = await initRes.json();
 
-      let data = null;
-      for (let tentativas = 0; tentativas < 90; tentativas++) {
-        await new Promise(r => setTimeout(r, 3000));
-        const pollRes = await fetch(`${API}/api/job/${jobId}`);
-        const job = await pollRes.json();
-        if (job.status === "done") { data = job.result; break; }
-        if (job.status === "error") throw new Error(job.erro || "Erro ao gerar artigo");
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const partes = buffer.split("\n\n");
+        buffer = partes.pop();
+        for (const parte of partes) {
+          if (parte.startsWith("data: ")) {
+            const data = JSON.parse(parte.slice(6));
+            const atualizado = [...novo, { tipo: "bot", ...data }];
+            setHistorico(atualizado);
+            salvarSessao(atualizado);
+            if (data.modeloUsado) onModeloUsado?.(data.modeloUsado);
+          }
+        }
       }
-
-      if (!data) throw new Error("Tempo esgotado aguardando resposta");
-      const atualizado = [...novo, { tipo: "bot", ...data }];
-      setHistorico(atualizado);
-      salvarSessao(atualizado);
     } catch (err) {
       const atualizado = [...novo, { tipo: "bot", html: `Erro: ${err.message}` }];
       setHistorico(atualizado);

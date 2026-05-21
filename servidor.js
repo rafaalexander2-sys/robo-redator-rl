@@ -376,42 +376,40 @@ app.use((req, res, next) => {
   next();
 });
 
-app.post("/api/chat", (req, res) => {
+app.post("/api/chat", async (req, res) => {
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+  res.flushHeaders();
+
+  const heartbeat = setInterval(() => res.write(": keepalive\n\n"), 15000);
+
   const { mensagem, blogId } = req.body;
-  const jobId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-  jobs.set(jobId, { status: "pending", criadoEm: Date.now() });
-  processarChat(mensagem, blogId, jobId);
-  res.json({ jobId });
-});
 
-app.get("/api/job/:id", (req, res) => {
-  const job = jobs.get(req.params.id);
-  if (!job) return res.status(404).json({ erro: "Job não encontrado" });
-  res.json(job);
-});
-
-async function processarChat(mensagem, blogId, jobId) {
   try {
-    const blog = getBlog(blogId);
-    console.log("💬 Mensagem:", mensagem, "| Blog:", blog.nome);
+    const result = await processarChat(mensagem, blogId);
+    clearInterval(heartbeat);
+    res.write(`data: ${JSON.stringify(result)}\n\n`);
+  } catch (err) {
+    clearInterval(heartbeat);
+    res.write(`data: ${JSON.stringify({ tipo: "erro", html: `Erro: ${err.message}` })}\n\n`);
+  }
+  res.end();
+});
 
-    const conteudoOriginal = await scraparURL(mensagem);
+async function processarChat(mensagem, blogId) {
+  const blog = getBlog(blogId);
+  console.log("💬 Mensagem:", mensagem, "| Blog:", blog.nome);
 
-    if (conteudoOriginal?.bloqueado) {
-      jobs.set(jobId, { status: "done", criadoEm: jobs.get(jobId).criadoEm, result: {
-        tipo: "erro",
-        html: `<p>⚠️ Este site está protegido e não conseguimos ler o conteúdo.</p><p>Tente uma dessas opções:</p><p>1. Cole o texto do artigo diretamente aqui no chat</p><p>2. Use uma URL de outro site como Collider, Variety, Screen Rant, AsianWiki, etc</p>`
-      }});
-      return;
-    }
+  const conteudoOriginal = await scraparURL(mensagem);
 
-    if (!conteudoOriginal && mensagem.startsWith("http")) {
-      jobs.set(jobId, { status: "done", criadoEm: jobs.get(jobId).criadoEm, result: {
-        tipo: "erro",
-        html: `<p>⚠️ Não conseguimos acessar esse link.</p><p>Tente: Cole o texto do artigo diretamente aqui, ou use outra URL.</p>`
-      }});
-      return;
-    }
+  if (conteudoOriginal?.bloqueado) {
+    return { tipo: "erro", html: `<p>⚠️ Este site está protegido e não conseguimos ler o conteúdo.</p><p>Tente uma dessas opções:</p><p>1. Cole o texto do artigo diretamente aqui no chat</p><p>2. Use uma URL de outro site como Collider, Variety, Screen Rant, AsianWiki, etc</p>` };
+  }
+
+  if (!conteudoOriginal && mensagem.startsWith("http")) {
+    return { tipo: "erro", html: `<p>⚠️ Não conseguimos acessar esse link.</p><p>Tente: Cole o texto do artigo diretamente aqui, ou use outra URL.</p>` };
+  }
 
   const termoBusca = mensagem.split("/").pop().replace(/-/g, " ").substring(0, 30);
   const postsExistentes = await buscarPostsExistentes(blog, termoBusca);
@@ -595,31 +593,24 @@ Retorne APENAS JSON válido sem markdown:
       return limpo.substring(0, max).replace(/-[^-]*$/, "");
     }
 
-    const criadoEm = jobs.get(jobId).criadoEm;
-    try {
-      const parsed = JSON.parse(resposta);
-      if (parsed.titulo?.length > 60) parsed.titulo = truncarNaPalavra(parsed.titulo, 57);
-      parsed.slug = sanitizarSlug(parsed.slug, 30);
-      if (parsed.metaDescription?.length > 150) parsed.metaDescription = truncarNaPalavra(parsed.metaDescription, 147);
-      if (parsed.palavraChave?.length > 7) parsed.palavraChave = parsed.palavraChave.trim().substring(0, 7).trimEnd();
-      jobs.set(jobId, { status: "done", criadoEm, result: { tipo: "post", blogNome: blog.nome, modeloUsado, imagemArtigoUrl: imagemOriginal, ...parsed, blogId } });
-    } catch {
-      const jsonMatch = resposta.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        try {
-          const parsed = JSON.parse(jsonMatch[0]);
-          jobs.set(jobId, { status: "done", criadoEm, result: { tipo: "post", blogNome: blog.nome, modeloUsado, imagemArtigoUrl: imagemOriginal, ...parsed, blogId } });
-        } catch {
-          jobs.set(jobId, { status: "done", criadoEm, result: { tipo: "texto", html: resposta } });
-        }
-      } else {
-        jobs.set(jobId, { status: "done", criadoEm, result: { tipo: "texto", html: resposta } });
+  try {
+    const parsed = JSON.parse(resposta);
+    if (parsed.titulo?.length > 60) parsed.titulo = truncarNaPalavra(parsed.titulo, 57);
+    parsed.slug = sanitizarSlug(parsed.slug, 30);
+    if (parsed.metaDescription?.length > 150) parsed.metaDescription = truncarNaPalavra(parsed.metaDescription, 147);
+    if (parsed.palavraChave?.length > 7) parsed.palavraChave = parsed.palavraChave.trim().substring(0, 7).trimEnd();
+    return { tipo: "post", blogNome: blog.nome, modeloUsado, imagemArtigoUrl: imagemOriginal, ...parsed, blogId };
+  } catch {
+    const jsonMatch = resposta.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      try {
+        const parsed = JSON.parse(jsonMatch[0]);
+        return { tipo: "post", blogNome: blog.nome, modeloUsado, imagemArtigoUrl: imagemOriginal, ...parsed, blogId };
+      } catch {
+        return { tipo: "texto", html: resposta };
       }
     }
-  } catch (err) {
-    console.log("❌ Erro:", err.message);
-    const criadoEm = jobs.get(jobId)?.criadoEm || Date.now();
-    jobs.set(jobId, { status: "error", criadoEm, erro: err.message });
+    return { tipo: "texto", html: resposta };
   }
 }
 
