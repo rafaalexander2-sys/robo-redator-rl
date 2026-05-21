@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: robo-redator-rl
+    runtime: node
+    buildCommand: npm install
+    startCommand: node servidor.js
+    envVars:
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: PERPLEXITY_API_KEY
+        sync: false
