@@ -35,17 +35,28 @@ export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial
     setHistorico(novo);
 
     try {
-      const response = await fetch(`${API}/api/chat`, {
+      const initRes = await fetch(`${API}/api/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mensagem: url, blogId })
       });
-      const data = await response.json();
+      const { jobId } = await initRes.json();
+
+      let data = null;
+      for (let tentativas = 0; tentativas < 90; tentativas++) {
+        await new Promise(r => setTimeout(r, 3000));
+        const pollRes = await fetch(`${API}/api/job/${jobId}`);
+        const job = await pollRes.json();
+        if (job.status === "done") { data = job.result; break; }
+        if (job.status === "error") throw new Error(job.erro || "Erro ao gerar artigo");
+      }
+
+      if (!data) throw new Error("Tempo esgotado aguardando resposta");
       const atualizado = [...novo, { tipo: "bot", ...data }];
       setHistorico(atualizado);
       salvarSessao(atualizado);
-    } catch {
-      const atualizado = [...novo, { tipo: "bot", html: "Erro ao conectar." }];
+    } catch (err) {
+      const atualizado = [...novo, { tipo: "bot", html: `Erro: ${err.message}` }];
       setHistorico(atualizado);
     }
 

@@ -14,6 +14,14 @@ try {
   console.warn("⚠️ ANTHROPIC_API_KEY não configurada — Claude desativado, usando Perplexity como primário");
 }
 
+const jobs = new Map();
+setInterval(() => {
+  const limite = Date.now() - 30 * 60 * 1000;
+  for (const [id, job] of jobs) {
+    if (job.criadoEm < limite) jobs.delete(id);
+  }
+}, 10 * 60 * 1000);
+
 const app = express();
 app.use(cors({
   origin: true,
@@ -368,26 +376,42 @@ app.use((req, res, next) => {
   next();
 });
 
-app.post("/api/chat", async (req, res) => {
+app.post("/api/chat", (req, res) => {
   const { mensagem, blogId } = req.body;
-  const blog = getBlog(blogId);
-  console.log("💬 Mensagem:", mensagem, "| Blog:", blog.nome);
+  const jobId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  jobs.set(jobId, { status: "pending", criadoEm: Date.now() });
+  processarChat(mensagem, blogId, jobId);
+  res.json({ jobId });
+});
 
-  const conteudoOriginal = await scraparURL(mensagem);
+app.get("/api/job/:id", (req, res) => {
+  const job = jobs.get(req.params.id);
+  if (!job) return res.status(404).json({ erro: "Job não encontrado" });
+  res.json(job);
+});
 
-  if (conteudoOriginal?.bloqueado) {
-    return res.json({
-      tipo: "erro",
-      html: `<p>⚠️ Este site está protegido e não conseguimos ler o conteúdo.</p><p>Tente uma dessas opções:</p><p>1. Cole o texto do artigo diretamente aqui no chat</p><p>2. Use uma URL de outro site como Collider, Variety, Screen Rant, AsianWiki, etc</p>`
-    });
-  }
+async function processarChat(mensagem, blogId, jobId) {
+  try {
+    const blog = getBlog(blogId);
+    console.log("💬 Mensagem:", mensagem, "| Blog:", blog.nome);
 
-  if (!conteudoOriginal && mensagem.startsWith("http")) {
-    return res.json({
-      tipo: "erro",
-      html: `<p>⚠️ Não conseguimos acessar esse link.</p><p>Tente: Cole o texto do artigo diretamente aqui, ou use outra URL.</p>`
-    });
-  }
+    const conteudoOriginal = await scraparURL(mensagem);
+
+    if (conteudoOriginal?.bloqueado) {
+      jobs.set(jobId, { status: "done", criadoEm: jobs.get(jobId).criadoEm, result: {
+        tipo: "erro",
+        html: `<p>⚠️ Este site está protegido e não conseguimos ler o conteúdo.</p><p>Tente uma dessas opções:</p><p>1. Cole o texto do artigo diretamente aqui no chat</p><p>2. Use uma URL de outro site como Collider, Variety, Screen Rant, AsianWiki, etc</p>`
+      }});
+      return;
+    }
+
+    if (!conteudoOriginal && mensagem.startsWith("http")) {
+      jobs.set(jobId, { status: "done", criadoEm: jobs.get(jobId).criadoEm, result: {
+        tipo: "erro",
+        html: `<p>⚠️ Não conseguimos acessar esse link.</p><p>Tente: Cole o texto do artigo diretamente aqui, ou use outra URL.</p>`
+      }});
+      return;
+    }
 
   const termoBusca = mensagem.split("/").pop().replace(/-/g, " ").substring(0, 30);
   const postsExistentes = await buscarPostsExistentes(blog, termoBusca);
@@ -407,7 +431,6 @@ app.post("/api/chat", async (req, res) => {
 
   const categoriasDisponiveis = Object.keys(blog.categorias).join("|");
 
-  try {
     const systemPrompt = `Você é um redator sênior de SEO e GEO para o blog ${blog.nome} (${blog.url}), ${blog.prompt}. Escreve artigos que ranqueiam no topo do Google Brasil, aparecem nos AI Overviews e são citados por IAs como ChatGPT, Perplexity e Gemini.
 
 REGRA ABSOLUTA: Use apenas fatos do conteúdo fornecido. Jamais invente nomes, datas ou eventos. Prefira omitir a inventar.
@@ -572,31 +595,33 @@ Retorne APENAS JSON válido sem markdown:
       return limpo.substring(0, max).replace(/-[^-]*$/, "");
     }
 
+    const criadoEm = jobs.get(jobId).criadoEm;
     try {
       const parsed = JSON.parse(resposta);
       if (parsed.titulo?.length > 60) parsed.titulo = truncarNaPalavra(parsed.titulo, 57);
       parsed.slug = sanitizarSlug(parsed.slug, 30);
       if (parsed.metaDescription?.length > 150) parsed.metaDescription = truncarNaPalavra(parsed.metaDescription, 147);
       if (parsed.palavraChave?.length > 7) parsed.palavraChave = parsed.palavraChave.trim().substring(0, 7).trimEnd();
-      res.json({ tipo: "post", blogNome: blog.nome, modeloUsado, imagemArtigoUrl: imagemOriginal, ...parsed, blogId });
+      jobs.set(jobId, { status: "done", criadoEm, result: { tipo: "post", blogNome: blog.nome, modeloUsado, imagemArtigoUrl: imagemOriginal, ...parsed, blogId } });
     } catch {
       const jsonMatch = resposta.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         try {
           const parsed = JSON.parse(jsonMatch[0]);
-          res.json({ tipo: "post", blogNome: blog.nome, modeloUsado, imagemArtigoUrl: imagemOriginal, ...parsed, blogId });
+          jobs.set(jobId, { status: "done", criadoEm, result: { tipo: "post", blogNome: blog.nome, modeloUsado, imagemArtigoUrl: imagemOriginal, ...parsed, blogId } });
         } catch {
-          res.json({ tipo: "texto", html: resposta });
+          jobs.set(jobId, { status: "done", criadoEm, result: { tipo: "texto", html: resposta } });
         }
       } else {
-        res.json({ tipo: "texto", html: resposta });
+        jobs.set(jobId, { status: "done", criadoEm, result: { tipo: "texto", html: resposta } });
       }
     }
   } catch (err) {
     console.log("❌ Erro:", err.message);
-    res.status(500).json({ erro: err.message });
+    const criadoEm = jobs.get(jobId)?.criadoEm || Date.now();
+    jobs.set(jobId, { status: "error", criadoEm, erro: err.message });
   }
-});
+}
 
 app.post("/api/revisar", async (req, res) => {
   const { titulo, html, slug, metaDescription, palavraChave, categoria, blogId } = req.body;
