@@ -141,7 +141,8 @@ async function scraparURL(url) {
 
     console.log("🔍 Scraping:", url);
     const res = await fetch(url, {
-      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" }
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
+      signal: AbortSignal.timeout(15000)
     });
     const html = await res.text();
     const $ = cheerio.load(html);
@@ -213,7 +214,9 @@ async function buscarTrailerYouTube(titulo) {
 
 async function buscarPostsExistentes(blog, termo) {
   try {
-    const res = await fetch(`${blog.url}/wp-json/wp/v2/posts?search=${encodeURIComponent(termo)}&per_page=5&_fields=title,link`);
+    const res = await fetch(`${blog.url}/wp-json/wp/v2/posts?search=${encodeURIComponent(termo)}&per_page=5&_fields=title,link`, {
+      signal: AbortSignal.timeout(8000)
+    });
     const posts = await res.json();
     return posts.map(p => ({ titulo: p.title.rendered, url: p.link }));
   } catch {
@@ -386,8 +389,12 @@ app.post("/api/chat", async (req, res) => {
 
   const { mensagem, blogId } = req.body;
 
+  const timeoutPromise = new Promise((_, reject) =>
+    setTimeout(() => reject(new Error("Timeout: geração demorou mais de 100 segundos")), 100000)
+  );
+
   try {
-    const result = await processarChat(mensagem, blogId);
+    const result = await Promise.race([processarChat(mensagem, blogId), timeoutPromise]);
     clearInterval(heartbeat);
     res.write(`data: ${JSON.stringify(result)}\n\n`);
   } catch (err) {
@@ -412,16 +419,17 @@ async function processarChat(mensagem, blogId) {
   }
 
   const termoBusca = mensagem.split("/").pop().replace(/-/g, " ").substring(0, 30);
-  const postsExistentes = await buscarPostsExistentes(blog, termoBusca);
-  const linksInternos = postsExistentes.map(p => `${p.titulo}: ${p.url}`).join(" | ");
-
-  console.log("🔗 Links internos:", linksInternos || "nenhum");
-
   const imagemOriginal = conteudoOriginal?.imagemURL || null;
   const fonteURL = mensagem.startsWith("http") ? new URL(mensagem).hostname.replace("www.", "") : null;
-
   const tituloParaTrailer = conteudoOriginal?.titulo || termoBusca;
-  const trailerEmbed = await buscarTrailerYouTube(tituloParaTrailer);
+
+  const [postsExistentes, trailerEmbed] = await Promise.all([
+    buscarPostsExistentes(blog, termoBusca),
+    buscarTrailerYouTube(tituloParaTrailer)
+  ]);
+
+  const linksInternos = postsExistentes.map(p => `${p.titulo}: ${p.url}`).join(" | ");
+  console.log("🔗 Links internos:", linksInternos || "nenhum");
 
   const conteudoParaIA = conteudoOriginal
     ? `TÍTULO ORIGINAL: ${conteudoOriginal.titulo}\n\nCONTEÚDO ORIGINAL:\n${conteudoOriginal.conteudo}`
