@@ -852,19 +852,34 @@ app.get("/api/stats", async (req, res) => {
 
 // RSS feeds diretos — sem redirect, sem bloqueio de datacenter
 const RSS_FEEDS = {
-  rl: [
-    { url: "https://collider.com/feed/", label: "Collider" },
-    { url: "https://screenrant.com/feed/", label: "Screen Rant" },
-    { url: "https://variety.com/feed/", label: "Variety" },
-    { url: "https://deadline.com/feed/", label: "Deadline" },
-    { url: "https://www.hollywoodreporter.com/feed/", label: "Hollywood Reporter" },
-    { url: "https://www.adorocinema.com/noticias/rss/", label: "AdoroCinema" }
-  ],
-  doramania: [
-    { url: "https://www.soompi.com/feed", label: "Soompi" },
-    { url: "https://collider.com/feed/", label: "Collider" },
-    { url: "https://screenrant.com/feed/", label: "Screen Rant" }
-  ]
+  rl: {
+    mundo: [
+      { url: "https://collider.com/feed/", label: "Collider" },
+      { url: "https://screenrant.com/feed/", label: "Screen Rant" },
+      { url: "https://variety.com/feed/", label: "Variety" },
+      { url: "https://deadline.com/feed/", label: "Deadline" },
+      { url: "https://www.hollywoodreporter.com/feed/", label: "Hollywood Reporter" }
+    ],
+    brasil: [
+      { url: "https://www.adorocinema.com/noticias/rss/", label: "AdoroCinema" },
+      { url: "https://www.omelete.com.br/rss", label: "Omelete" },
+      { url: "https://pipocamoderna.com.br/feed", label: "Pipoca Moderna" },
+      { url: "https://observatoriodatv.com.br/feed", label: "Obs. da TV" },
+      { url: "https://noticiasdatv.uol.com.br/rss", label: "Notícias da TV" }
+    ]
+  },
+  doramania: {
+    mundo: [
+      { url: "https://www.soompi.com/feed", label: "Soompi" },
+      { url: "https://collider.com/feed/", label: "Collider" },
+      { url: "https://screenrant.com/feed/", label: "Screen Rant" }
+    ],
+    brasil: [
+      { url: "https://www.adorocinema.com/noticias/rss/", label: "AdoroCinema" },
+      { url: "https://www.omelete.com.br/rss", label: "Omelete" },
+      { url: "https://observatoriodatv.com.br/feed", label: "Obs. da TV" }
+    ]
+  }
 };
 
 const KEYWORDS_NICHO = {
@@ -896,9 +911,7 @@ function isNoticiaRelevante(noticia, blogId) {
   return (KEYWORDS_NICHO[blogId] || KEYWORDS_NICHO.rl).some(kw => texto.includes(kw));
 }
 
-async function buscarNoticiasPorNicho(blogId) {
-  const feeds = RSS_FEEDS[blogId] || RSS_FEEDS.rl;
-
+async function buscarFeedsGrupo(feeds, blogId) {
   const resultados = await Promise.allSettled(
     feeds.map(async ({ url, label }) => {
       const res = await fetch(url, { headers: RSS_HEADERS, signal: AbortSignal.timeout(12000) });
@@ -907,7 +920,6 @@ async function buscarNoticiasPorNicho(blogId) {
       return parseRssItems(xml, label);
     })
   );
-
   const vistos = new Set();
   const todos = [];
   for (const r of resultados) {
@@ -919,8 +931,17 @@ async function buscarNoticiasPorNicho(blogId) {
       }
     }
   }
-  console.log(`✅ RSS direto: ${todos.length} notícias para ${blogId}`);
   return todos;
+}
+
+async function buscarNoticiasPorNicho(blogId) {
+  const config = RSS_FEEDS[blogId] || RSS_FEEDS.rl;
+  const [mundo, brasil] = await Promise.all([
+    buscarFeedsGrupo(config.mundo, blogId),
+    buscarFeedsGrupo(config.brasil, blogId)
+  ]);
+  console.log(`✅ RSS: ${mundo.length} mundo + ${brasil.length} brasil para ${blogId}`);
+  return { mundo, brasil };
 }
 
 async function buscarTrendsMundo(geos = ["BR"], blogId = "rl") {
@@ -1039,8 +1060,9 @@ app.get("/api/trends", async (req, res) => {
   try {
     const blogId = req.query.blogId || "rl";
     const geos = req.query.geos ? req.query.geos.split(",") : ["BR"];
-    const trends = await buscarTrendsMundo(geos, blogId);
-    res.json({ trends });
+    const { mundo, brasil } = await buscarTrendsMundo(geos, blogId);
+    // compatibilidade: trends = tudo junto para autopilot
+    res.json({ mundo, brasil, trends: [...mundo, ...brasil] });
   } catch (err) {
     res.status(500).json({ erro: err.message });
   }
