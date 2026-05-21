@@ -34,16 +34,25 @@ export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial
     const novo = [...historico, { tipo: "user", texto: url }];
     setHistorico(novo);
 
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 180000);
+
     try {
       const response = await fetch(`${API}/api/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mensagem: url, blogId })
+        body: JSON.stringify({ mensagem: url, blogId }),
+        signal: controller.signal
       });
+
+      if (!response.ok) {
+        throw new Error(`Servidor retornou ${response.status} — tente novamente`);
+      }
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
+      let respostaRecebida = false;
 
       while (true) {
         const { done, value } = await reader.read();
@@ -58,12 +67,23 @@ export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial
             setHistorico(atualizado);
             salvarSessao(atualizado);
             if (data.modeloUsado) onModeloUsado?.(data.modeloUsado);
+            respostaRecebida = true;
           }
         }
       }
+
+      if (!respostaRecebida) {
+        const atualizado = [...novo, { tipo: "bot", html: "⚠️ O servidor fechou a conexão sem responder. O Render pode estar reiniciando — aguarde 30 segundos e tente novamente." }];
+        setHistorico(atualizado);
+      }
     } catch (err) {
-      const atualizado = [...novo, { tipo: "bot", html: `Erro: ${err.message}` }];
+      const msg = err.name === "AbortError"
+        ? "⚠️ Timeout de 3 minutos atingido. Tente novamente."
+        : `Erro: ${err.message}`;
+      const atualizado = [...novo, { tipo: "bot", html: msg }];
       setHistorico(atualizado);
+    } finally {
+      clearTimeout(timeout);
     }
 
     setCarregando(false);
