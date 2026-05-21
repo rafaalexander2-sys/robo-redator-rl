@@ -18,7 +18,7 @@ const INTERVALOS = [
 export default function Trends({ blogId, onSelect }) {
   const [aberto, setAberto] = useState(false);
   const [aba, setAba] = useState("noticias");
-  const [noticias, setNoticias] = useState({ mundo: [], brasil: [] });
+  const [noticias, setNoticias] = useState({ mundo: [], brasil: [], fontes: [] });
   const [atualizadoEm, setAtualizadoEm] = useState(null);
   const [carregando, setCarregando] = useState(false);
   const [erroNoticias, setErroNoticias] = useState(null);
@@ -63,9 +63,9 @@ export default function Trends({ blogId, onSelect }) {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      setNoticias({ mundo: data.mundo || [], brasil: data.brasil || [] });
+      setNoticias({ mundo: data.mundo || [], brasil: data.brasil || [], fontes: data.fontes || [] });
       setAtualizadoEm(data.atualizadoEm ? new Date(data.atualizadoEm) : new Date());
-      if (!data.mundo?.length && !data.brasil?.length) setErroNoticias("Nenhuma notícia encontrada.");
+      if (!data.mundo?.length && !data.brasil?.length && !data.fontes?.length) setErroNoticias("Nenhuma notícia encontrada.");
     } catch (e) {
       setErroNoticias("Erro ao buscar notícias: " + e.message);
       setNoticias({ mundo: [], brasil: [] });
@@ -174,7 +174,8 @@ export default function Trends({ blogId, onSelect }) {
           {/* Abas */}
           <div style={{ display: "flex", borderBottom: "1px solid #1a1a1a" }}>
             {[
-              { id: "noticias", label: "📰 Notícias" },
+              { id: "noticias", label: "📈 Em Alta" },
+              { id: "fontes", label: "🎬 Flixlândia" },
               { id: "fila", label: `📥 Fila${naFila > 0 ? ` (${naFila})` : ""}` },
               { id: "config", label: "⚙️ Autopilot" }
             ].map(tab => (
@@ -244,6 +245,36 @@ export default function Trends({ blogId, onSelect }) {
               {noticias.mundo.length === 0 && noticias.brasil.length === 0 && !carregando && !erroNoticias && (
                 <p style={{ fontSize: 12, color: "#444" }}>Clique em ↻ atualizar para buscar notícias.</p>
               )}
+            </div>
+          )}
+
+          {/* ── Flixlândia ── */}
+          {aba === "fontes" && (
+            <div style={{ padding: "12px 20px", maxHeight: 320, overflowY: "auto" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+                <span style={{ fontSize: 11, color: "#555" }}>
+                  {atualizadoEm ? `atualizado às ${atualizadoEm.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : ""}
+                </span>
+                <button onClick={(e) => { e.stopPropagation(); buscarNoticias(true); }} disabled={carregando}
+                  style={{ background: "none", border: "none", color: "#f5c518", cursor: "pointer", fontSize: 11, marginLeft: "auto" }}>
+                  {carregando ? "buscando..." : "↻ atualizar"}
+                </button>
+              </div>
+              {noticias.fontes.length === 0 && !carregando && (
+                <p style={{ fontSize: 12, color: "#444" }}>Clique em ↻ atualizar para buscar artigos.</p>
+              )}
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                {noticias.fontes.map((n, i) => (
+                  <button key={i} onClick={() => onSelect(n.newsUrl)} title={n.titulo}
+                    style={{ background: "#141414", border: "1px solid #2a2a2a", borderRadius: 8, padding: "8px 12px", cursor: "pointer", textAlign: "left", display: "flex", alignItems: "center", gap: 8 }}>
+                    <span style={{ flex: 1, fontSize: 12, color: "#ccc", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                      {n.titulo.replace(/\s*-\s*[^-]{0,30}$/, "")}
+                    </span>
+                    <span style={{ fontSize: 10, color: "#555", flexShrink: 0 }}>{n.label}</span>
+                    <span style={{ fontSize: 11, color: "#f5c518", flexShrink: 0 }}>→</span>
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 

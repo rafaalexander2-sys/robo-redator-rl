@@ -871,19 +871,27 @@ const RSS_FEEDS = {
       { url: "https://www.omelete.com.br/rss", label: "Omelete" },
       { url: "https://observatoriodatv.com.br/feed", label: "Obs. da TV" },
       { url: "https://lostinbrazil.com.br/feed", label: "Lost in Brazil" }
+    ],
+    fontes: [
+      { url: "https://flixlandia.com.br/feed", label: "Flixlândia" }
     ]
   },
   doramania: {
     mundo: [
       { url: "https://www.soompi.com/feed", label: "Soompi" },
-      { url: "https://collider.com/feed/", label: "Collider" },
-      { url: "https://screenrant.com/feed/", label: "Screen Rant" }
+      { url: "https://www.dramabeans.com/feed/", label: "DramaBeans" },
+      { url: "https://www.koreaboo.com/feed/", label: "Koreaboo" },
+      { url: "https://www.allkpop.com/feed", label: "AllKPop" },
+      { url: "http://www.hancinema.net/rss.php", label: "HanCinema" }
     ],
     brasil: [
-      { url: "https://www.adorocinema.com/noticias/rss/", label: "AdoroCinema" },
+      { url: "https://pipocamoderna.com.br/feed", label: "Pipoca Moderna" },
       { url: "https://www.omelete.com.br/rss", label: "Omelete" },
-      { url: "https://observatoriodatv.com.br/feed", label: "Obs. da TV" }
-    ]
+      { url: "https://mundok.com.br/feed", label: "Mundo K" },
+      { url: "https://doraminhas.com.br/feed", label: "Doraminhas" },
+      { url: "https://koreaindrama.com.br/feed", label: "Korea in Drama" }
+    ],
+    fontes: []
   }
 };
 
@@ -902,7 +910,7 @@ const RSS_HEADERS = {
 
 function parseRssItems(xml, label) {
   const items = xml.match(/<item>([\s\S]*?)<\/item>/g) || [];
-  return items.slice(0, 10).map(item => {
+  return items.slice(0, 20).map(item => {
     const titulo = (item.match(/<title><!\[CDATA\[(.*?)\]\]><\/title>/) || item.match(/<title>(.*?)<\/title>/))?.[1]?.trim() || "";
     const link = (item.match(/<link><!\[CDATA\[(.*?)\]\]><\/link>/) ||
                   item.match(/<link>(https?:\/\/[^<]+)<\/link>/) ||
@@ -949,13 +957,14 @@ async function buscarNoticiasPorNicho(blogId, forcarAtualizacao = false) {
     return CACHE_NOTICIAS[blogId].data;
   }
   const config = RSS_FEEDS[blogId] || RSS_FEEDS.rl;
-  const [mundo, brasil] = await Promise.all([
+  const [mundo, brasil, fontes] = await Promise.all([
     buscarFeedsGrupo(config.mundo, blogId),
-    buscarFeedsGrupo(config.brasil, blogId)
+    buscarFeedsGrupo(config.brasil, blogId),
+    config.fontes?.length ? buscarFeedsGrupo(config.fontes, blogId) : Promise.resolve([])
   ]);
-  console.log(`✅ RSS: ${mundo.length} mundo + ${brasil.length} brasil para ${blogId}`);
-  CACHE_NOTICIAS[blogId] = { ts: agora, data: { mundo, brasil } };
-  return { mundo, brasil };
+  console.log(`✅ RSS: ${mundo.length} mundo + ${brasil.length} brasil + ${fontes.length} fontes para ${blogId}`);
+  CACHE_NOTICIAS[blogId] = { ts: agora, data: { mundo, brasil, fontes } };
+  return { mundo, brasil, fontes };
 }
 
 async function buscarTrendsMundo(geos = ["BR"], blogId = "rl") {
@@ -1075,10 +1084,10 @@ app.get("/api/trends", async (req, res) => {
     const blogId = req.query.blogId || "rl";
     const geos = req.query.geos ? req.query.geos.split(",") : ["BR"];
     const forcar = req.query.forcar === "1";
-    const { mundo, brasil } = await buscarNoticiasPorNicho(blogId, forcar);
+    const { mundo, brasil, fontes } = await buscarNoticiasPorNicho(blogId, forcar);
     const cache = CACHE_NOTICIAS[blogId];
     const atualizadoEm = cache ? new Date(cache.ts).toISOString() : null;
-    res.json({ mundo, brasil, trends: [...mundo, ...brasil], atualizadoEm });
+    res.json({ mundo, brasil, fontes, trends: [...mundo, ...brasil, ...fontes], atualizadoEm });
   } catch (err) {
     res.status(500).json({ erro: err.message });
   }
