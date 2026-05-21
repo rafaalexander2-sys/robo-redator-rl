@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
-export default function Dashboard({ blogId }) {
+export default function Dashboard({ blogId, modeloUsado }) {
   const [stats, setStats] = useState({
     publicadosHoje: 0,
     naFila: 0,
@@ -47,7 +47,7 @@ export default function Dashboard({ blogId }) {
       </div>
       <div style={card}>
         <span style={label}>Modelo</span>
-        <span style={{...valor, fontSize: 14}}>Claude Sonnet</span>
+        <span style={{...valor, fontSize: 14}}>{modeloUsado || "—"}</span>
       </div>
     </div>
   );
