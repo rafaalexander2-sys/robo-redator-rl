@@ -19,6 +19,7 @@ export default function Trends({ blogId, onSelect }) {
   const [aberto, setAberto] = useState(false);
   const [aba, setAba] = useState("noticias");
   const [noticias, setNoticias] = useState({ mundo: [], brasil: [] });
+  const [atualizadoEm, setAtualizadoEm] = useState(null);
   const [carregando, setCarregando] = useState(false);
   const [erroNoticias, setErroNoticias] = useState(null);
   const [fila, setFila] = useState([]);
@@ -54,18 +55,20 @@ export default function Trends({ blogId, onSelect }) {
     return () => clearInterval(poolRef.current);
   }, [aberto, aba]);
 
-  async function buscarNoticias() {
+  async function buscarNoticias(forcar = false) {
     setCarregando(true);
     setErroNoticias(null);
     try {
-      const res = await fetch(`${API}/api/trends?blogId=${blogId || "rl"}&geos=BR`);
+      const url = `${API}/api/trends?blogId=${blogId || "rl"}&geos=BR${forcar ? "&forcar=1" : ""}`;
+      const res = await fetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setNoticias({ mundo: data.mundo || [], brasil: data.brasil || [] });
+      setAtualizadoEm(data.atualizadoEm ? new Date(data.atualizadoEm) : new Date());
       if (!data.mundo?.length && !data.brasil?.length) setErroNoticias("Nenhuma notícia encontrada.");
     } catch (e) {
       setErroNoticias("Erro ao buscar notícias: " + e.message);
-      setNoticias([]);
+      setNoticias({ mundo: [], brasil: [] });
     }
     setCarregando(false);
   }
@@ -192,14 +195,14 @@ export default function Trends({ blogId, onSelect }) {
             <div style={{ padding: "12px 20px", maxHeight: 320, overflowY: "auto" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
                 <span style={{ fontSize: 11, color: "#555" }}>
-                  {noticias.length > 0 ? `${noticias.length} artigos prontos para gerar post` : ""}
+                  {atualizadoEm ? `atualizado às ${atualizadoEm.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · cache 30min` : ""}
                 </span>
                 <button
-                  onClick={(e) => { e.stopPropagation(); buscarNoticias(); }}
+                  onClick={(e) => { e.stopPropagation(); buscarNoticias(true); }}
                   disabled={carregando}
-                  style={{ background: "none", border: "none", color: "#555", cursor: "pointer", fontSize: 11, marginLeft: "auto" }}
+                  style={{ background: "none", border: "none", color: "#f5c518", cursor: "pointer", fontSize: 11, marginLeft: "auto" }}
                 >
-                  {carregando ? "buscando..." : "↻ atualizar"}
+                  {carregando ? "buscando..." : "↻ forçar atualização"}
                 </button>
               </div>
 

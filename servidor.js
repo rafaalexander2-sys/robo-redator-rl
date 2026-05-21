@@ -861,11 +861,16 @@ const RSS_FEEDS = {
       { url: "https://www.hollywoodreporter.com/feed/", label: "Hollywood Reporter" }
     ],
     brasil: [
-      { url: "https://www.adorocinema.com/noticias/rss/", label: "AdoroCinema" },
-      { url: "https://www.omelete.com.br/rss", label: "Omelete" },
       { url: "https://pipocamoderna.com.br/feed", label: "Pipoca Moderna" },
+      { url: "https://cinepop.com.br/feed", label: "CinePOP" },
+      { url: "https://portalpopline.com.br/feed", label: "PopLine" },
+      { url: "https://vortexcultural.com.br/feed", label: "Vortex Cultural" },
+      { url: "https://pipocaenanquim.com.br/feed", label: "Pipoca & Nanquim" },
+      { url: "https://www.adorocinema.com/noticias/rss/", label: "AdoroCinema" },
+      { url: "https://cinematografando.com.br/feed", label: "Cinematografando" },
+      { url: "https://www.omelete.com.br/rss", label: "Omelete" },
       { url: "https://observatoriodatv.com.br/feed", label: "Obs. da TV" },
-      { url: "https://noticiasdatv.uol.com.br/rss", label: "Notícias da TV" }
+      { url: "https://lostinbrazil.com.br/feed", label: "Lost in Brazil" }
     ]
   },
   doramania: {
@@ -934,13 +939,22 @@ async function buscarFeedsGrupo(feeds, blogId) {
   return todos;
 }
 
-async function buscarNoticiasPorNicho(blogId) {
+const CACHE_NOTICIAS = {};
+const CACHE_TTL = 30 * 60 * 1000; // 30 minutos
+
+async function buscarNoticiasPorNicho(blogId, forcarAtualizacao = false) {
+  const agora = Date.now();
+  if (!forcarAtualizacao && CACHE_NOTICIAS[blogId] && (agora - CACHE_NOTICIAS[blogId].ts) < CACHE_TTL) {
+    console.log(`📦 Cache de notícias para ${blogId} (${Math.round((agora - CACHE_NOTICIAS[blogId].ts) / 60000)}min atrás)`);
+    return CACHE_NOTICIAS[blogId].data;
+  }
   const config = RSS_FEEDS[blogId] || RSS_FEEDS.rl;
   const [mundo, brasil] = await Promise.all([
     buscarFeedsGrupo(config.mundo, blogId),
     buscarFeedsGrupo(config.brasil, blogId)
   ]);
   console.log(`✅ RSS: ${mundo.length} mundo + ${brasil.length} brasil para ${blogId}`);
+  CACHE_NOTICIAS[blogId] = { ts: agora, data: { mundo, brasil } };
   return { mundo, brasil };
 }
 
@@ -1060,9 +1074,11 @@ app.get("/api/trends", async (req, res) => {
   try {
     const blogId = req.query.blogId || "rl";
     const geos = req.query.geos ? req.query.geos.split(",") : ["BR"];
-    const { mundo, brasil } = await buscarTrendsMundo(geos, blogId);
-    // compatibilidade: trends = tudo junto para autopilot
-    res.json({ mundo, brasil, trends: [...mundo, ...brasil] });
+    const forcar = req.query.forcar === "1";
+    const { mundo, brasil } = await buscarNoticiasPorNicho(blogId, forcar);
+    const cache = CACHE_NOTICIAS[blogId];
+    const atualizadoEm = cache ? new Date(cache.ts).toISOString() : null;
+    res.json({ mundo, brasil, trends: [...mundo, ...brasil], atualizadoEm });
   } catch (err) {
     res.status(500).json({ erro: err.message });
   }
