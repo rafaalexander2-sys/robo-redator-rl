@@ -398,7 +398,6 @@ app.get("/api/job/:id", (req, res) => {
   if (!job) return res.status(404).json({ erro: "Job não encontrado" });
   res.json(job);
 });
-});
 
 async function processarChat(mensagem, blogId) {
   const blog = getBlog(blogId);
