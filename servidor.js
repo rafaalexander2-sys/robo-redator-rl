@@ -458,6 +458,7 @@ REGRAS ABSOLUTAS:
 TÍTULO SEO (Rank Math): Máximo absoluto de 57 caracteres contando espaços e pontuação. Conte mentalmente antes de escrever. O título deve ser escrito para caber em 57 chars naturalmente — NUNCA será cortado depois.
 
 Regras do título:
+- ADAPTE o título original do artigo fonte: use o mesmo tema e gancho como inspiração, mas reescreva em português com CTR elevado dentro de 57 chars. Não traduza literalmente — recrie com impacto.
 - Inclua a palavra-chave preferencialmente no início ou nos primeiros 3 palavras
 - Use estratégias de alto CTR: número + benefício ("5 cenas que provam..."), pergunta direta ("O final de X faz sentido?"), revelação ("O que realmente acontece com..."), tensão emocional ("O erro que destruiu...")
 - Sem ponto final. Sem traço, travessão ou hífen separando partes (nem "—", nem " - ", nem "–"). Use dois pontos se precisar separar conceitos
@@ -469,20 +470,22 @@ SLUG: Maximo 30 caracteres no total incluindo hifens. Use apenas 3 a 4 palavras 
 
 ─── FORMATO DO ARTIGO ───
 
-Escolha o mais adequado ao tema:
-• FINAL EXPLICADO — finales de temporada ou série
-• HISTÓRIA REAL — baseado em fatos reais
-• LISTA SIMILAR — recomendações por similaridade
-• DESTINO DE PERSONAGEM — o que acontece com X
-• MELHORES EPISÓDIOS — séries longas
-• REVIEW/ANÁLISE — estreias e lançamentos
+REGRA PRINCIPAL: identifique o formato do artigo original e replique-o fielmente.
+
+• Se o original for uma LISTA (ex: "10 filmes que...", "5 razões por que...") → escreva também uma lista com o mesmo número de itens, cada um com H2 ou H3 próprio, seguindo a mesma lógica do original. Não transforme lista em texto corrido.
+• Se for FINAL EXPLICADO → explique o final com a mesma profundidade do original
+• Se for HISTÓRIA REAL → mantenha o tom jornalístico/documental do original
+• Se for REVIEW/ANÁLISE → mantenha a estrutura de avaliação do original
+• Se for DESTINO DE PERSONAGEM / MELHORES EPISÓDIOS → siga a mesma curadoria
+
+O conteúdo deve ser uma ADAPTAÇÃO do original — mesma estrutura, mesmos tópicos principais, reescrito com voz própria em português brasileiro.
 
 ─── ESTRUTURA HTML ───
 
 Não inclua H1 (o WordPress adiciona).
 - § 1: Responde direto a pergunta principal. Palavra-chave na 1ª frase. (GEO: esse parágrafo deve ser autocontido e citável por IAs)
 - § 2: Contextualiza para quem não assistiu.
-- H2 principal: Aprofunda com 3+ parágrafos densos.
+- H2 principal (ou itens da lista, se for lista): Aprofunda com 3+ parágrafos densos.
 ${imagemOriginal ? `- IMAGEM NO MEIO: após o H2 principal, insira exatamente este bloco HTML (substitua PALAVRA_CHAVE pela palavraChave definida): <figure><img src="${imagemOriginal}" alt="PALAVRA_CHAVE" style="width:100%;height:auto;border-radius:8px;margin:16px 0;" /><figcaption>PALAVRA_CHAVE${fonteURL ? ` | Fonte: ${fonteURL}` : ""}</figcaption></figure>` : ""}
 - H2 secundário: Responde a 2ª dúvida mais buscada.
 - H2 extra: Curiosidade ou contexto que agrega valor real.
