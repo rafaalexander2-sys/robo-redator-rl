@@ -549,7 +549,7 @@ ${trailerEmbed ? `OBRIGATÓRIO incluir o trailer incorporado abaixo. Insira apó
 
 Categorias disponíveis: ${categoriasDisponiveis}
 
-Retorne APENAS JSON válido sem markdown:
+Retorne APENAS JSON válido sem markdown. CRÍTICO: o campo html deve ser uma string JSON válida — escape todas as aspas duplas como \" e todas as quebras de linha como \n. Nunca use newlines literais dentro de strings JSON.
 {"titulo":"máx 57 chars com palavra-chave e alto CTR — escrito para caber, nunca cortado","slug":"max-30-chars","categoria":"uma das categorias disponíveis","metaDescription":"máx 150 chars","palavraChave":"nome completo da série/filme/ator — ex: The Boys, Stranger Things T4, Tom Hanks","nomeBusca":"nome oficial em português","nomeBuscaEN":"título original em inglês sem temporada/número. Ex: The Pitt, Stranger Things","html":"..."}`;
 
     let resposta = null;
@@ -614,24 +614,40 @@ Retorne APENAS JSON válido sem markdown:
       return limpo.substring(0, max).replace(/-[^-]*$/, "");
     }
 
-  try {
-    const parsed = JSON.parse(resposta);
+  function parseRespostaIA(raw) {
+    // 1. Parse normal
+    try { return JSON.parse(raw); } catch {}
+
+    // 2. Extrai só o bloco JSON
+    const bloco = raw.match(/\{[\s\S]*\}/)?.[0];
+    if (bloco) { try { return JSON.parse(bloco); } catch {} }
+
+    // 3. O campo html tem newlines literais quebrando o JSON.
+    //    Extrai metadados (antes de "html") e HTML (depois) separadamente.
+    const htmlIdx = (bloco || raw).indexOf('"html"');
+    if (htmlIdx > 0) {
+      const src = bloco || raw;
+      try {
+        const meta = JSON.parse(src.substring(0, htmlIdx) + '"html":""}');
+        // HTML: tudo entre "html":" e o último "}
+        const htmlRaw = src.substring(htmlIdx).replace(/^"html"\s*:\s*"/, "").replace(/"\s*\}?\s*$/, "");
+        meta.html = htmlRaw.replace(/\\n/g, "\n").replace(/\\"/g, '"');
+        return meta;
+      } catch {}
+    }
+
+    return null;
+  }
+
+  const parsed = parseRespostaIA(resposta);
+  if (parsed?.titulo && parsed?.html) {
     parsed.slug = sanitizarSlug(parsed.slug, 30);
     if (parsed.metaDescription?.length > 150) parsed.metaDescription = truncarNaPalavra(parsed.metaDescription, 147);
     parsed.palavraChave = parsed.palavraChave?.trim() || "";
     return { tipo: "post", blogNome: blog.nome, modeloUsado, imagemArtigoUrl: imagemOriginal, ...parsed, blogId };
-  } catch {
-    const jsonMatch = resposta.match(/\{[\s\S]*\}/);
-    if (jsonMatch) {
-      try {
-        const parsed = JSON.parse(jsonMatch[0]);
-        return { tipo: "post", blogNome: blog.nome, modeloUsado, imagemArtigoUrl: imagemOriginal, ...parsed, blogId };
-      } catch {
-        return { tipo: "texto", html: resposta };
-      }
-    }
-    return { tipo: "texto", html: resposta };
   }
+
+  return { tipo: "erro", html: "<p>⚠️ Não foi possível gerar o artigo. O modelo retornou uma resposta inválida. Tente novamente.</p>" };
 }
 
 app.post("/api/revisar", async (req, res) => {
