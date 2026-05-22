@@ -757,7 +757,7 @@ app.post("/api/publicar", async (req, res) => {
       body: JSON.stringify({
         title: post.titulo,
         content: post.conteudoLimpo,
-        status: "draft",
+        status: "publish",
         slug: post.slug,
         excerpt: post.metaDescription,
         categories: [post.categoriaId],
