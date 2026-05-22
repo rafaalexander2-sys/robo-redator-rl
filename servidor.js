@@ -379,10 +379,14 @@ app.use((req, res, next) => {
   next();
 });
 
+app.get("/api/ping", (req, res) => res.json({ ok: true, ts: Date.now() }));
+
 app.post("/api/chat", async (req, res) => {
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
+  res.socket?.setNoDelay(true);
   res.flushHeaders();
 
   const heartbeat = setInterval(() => res.write(": keepalive\n\n"), 15000);
