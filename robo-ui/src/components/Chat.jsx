@@ -34,56 +34,54 @@ export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial
     const novo = [...historico, { tipo: "user", texto: url }];
     setHistorico(novo);
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 180000);
-
     try {
       const response = await fetch(`${API}/api/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mensagem: url, blogId }),
-        signal: controller.signal
+        body: JSON.stringify({ mensagem: url, blogId })
       });
 
-      if (!response.ok) {
-        throw new Error(`Servidor retornou ${response.status} — tente novamente`);
-      }
+      if (!response.ok) throw new Error(`Servidor retornou ${response.status}`);
 
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let respostaRecebida = false;
+      const { jobId } = await response.json();
+      if (!jobId) throw new Error("Servidor não retornou jobId");
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const partes = buffer.split("\n\n");
-        buffer = partes.pop();
-        for (const parte of partes) {
-          if (parte.startsWith("data: ")) {
-            const data = JSON.parse(parte.slice(6));
-            const atualizado = [...novo, { tipo: "bot", ...data }];
-            setHistorico(atualizado);
-            salvarSessao(atualizado);
-            if (data.modeloUsado) onModeloUsado?.(data.modeloUsado);
-            respostaRecebida = true;
+      // Polling: pergunta a cada 2s se o job terminou
+      let tentativas = 0;
+      const maxTentativas = 90; // 3 minutos
+      await new Promise((resolve, reject) => {
+        const intervalo = setInterval(async () => {
+          tentativas++;
+          try {
+            const statusRes = await fetch(`${API}/api/job/${jobId}`);
+            const job = await statusRes.json();
+
+            if (job.status === "done") {
+              clearInterval(intervalo);
+              const atualizado = [...novo, { tipo: "bot", ...job.result }];
+              setHistorico(atualizado);
+              salvarSessao(atualizado);
+              if (job.result?.modeloUsado) onModeloUsado?.(job.result.modeloUsado);
+              resolve();
+            } else if (job.status === "error") {
+              clearInterval(intervalo);
+              setHistorico([...novo, { tipo: "bot", html: `Erro: ${job.erro}` }]);
+              resolve();
+            } else if (tentativas >= maxTentativas) {
+              clearInterval(intervalo);
+              setHistorico([...novo, { tipo: "bot", html: "⚠️ Timeout de 3 minutos. Tente novamente." }]);
+              resolve();
+            }
+          } catch {
+            if (tentativas >= maxTentativas) {
+              clearInterval(intervalo);
+              reject(new Error("Falha no polling"));
+            }
           }
-        }
-      }
-
-      if (!respostaRecebida) {
-        const atualizado = [...novo, { tipo: "bot", html: "⚠️ O servidor fechou a conexão sem responder. O Render pode estar reiniciando — aguarde 30 segundos e tente novamente." }];
-        setHistorico(atualizado);
-      }
+        }, 2000);
+      });
     } catch (err) {
-      const msg = err.name === "AbortError"
-        ? "⚠️ Timeout de 3 minutos atingido. Tente novamente."
-        : `Erro: ${err.message}`;
-      const atualizado = [...novo, { tipo: "bot", html: msg }];
-      setHistorico(atualizado);
-    } finally {
-      clearTimeout(timeout);
+      setHistorico([...novo, { tipo: "bot", html: `Erro: ${err.message}` }]);
     }
 
     setCarregando(false);

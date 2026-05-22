@@ -381,31 +381,23 @@ app.use((req, res, next) => {
 
 app.get("/api/ping", (req, res) => res.json({ ok: true, ts: Date.now() }));
 
-app.post("/api/chat", async (req, res) => {
-  res.setHeader("Content-Type", "text/event-stream");
-  res.setHeader("Cache-Control", "no-cache");
-  res.setHeader("Connection", "keep-alive");
-  res.setHeader("X-Accel-Buffering", "no");
-  res.socket?.setNoDelay(true);
-  res.flushHeaders();
-
-  const heartbeat = setInterval(() => res.write(": keepalive\n\n"), 15000);
-
+app.post("/api/chat", (req, res) => {
   const { mensagem, blogId } = req.body;
+  const jobId = Date.now().toString();
 
-  const timeoutPromise = new Promise((_, reject) =>
-    setTimeout(() => reject(new Error("Timeout: geração demorou mais de 100 segundos")), 100000)
-  );
+  jobs.set(jobId, { status: "pending", criadoEm: Date.now() });
+  res.json({ jobId });
 
-  try {
-    const result = await Promise.race([processarChat(mensagem, blogId), timeoutPromise]);
-    clearInterval(heartbeat);
-    res.write(`data: ${JSON.stringify(result)}\n\n`);
-  } catch (err) {
-    clearInterval(heartbeat);
-    res.write(`data: ${JSON.stringify({ tipo: "erro", html: `Erro: ${err.message}` })}\n\n`);
-  }
-  res.end();
+  processarChat(mensagem, blogId)
+    .then(result => jobs.set(jobId, { status: "done", result, criadoEm: Date.now() }))
+    .catch(err => jobs.set(jobId, { status: "error", erro: err.message, criadoEm: Date.now() }));
+});
+
+app.get("/api/job/:id", (req, res) => {
+  const job = jobs.get(req.params.id);
+  if (!job) return res.status(404).json({ erro: "Job não encontrado" });
+  res.json(job);
+});
 });
 
 async function processarChat(mensagem, blogId) {
@@ -1056,10 +1048,20 @@ async function executarCicloAutopilot() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ mensagem: candidato.newsUrl, blogId: autopilot.blogId })
     });
-    const postData = await chatRes.json();
+    const { jobId } = await chatRes.json();
 
-    if (!postData.titulo || !postData.html) {
-      return logPiloto(`Geração falhou: ${postData.erro || "sem título"}`);
+    // Aguarda o job terminar (polling local)
+    let postData = null;
+    for (let i = 0; i < 60; i++) {
+      await new Promise(r => setTimeout(r, 3000));
+      const job = jobs.get(jobId);
+      if (!job) break;
+      if (job.status === "done") { postData = job.result; break; }
+      if (job.status === "error") { return logPiloto(`Geração falhou: ${job.erro}`); }
+    }
+
+    if (!postData?.titulo || !postData?.html) {
+      return logPiloto(`Geração falhou: sem resultado após polling`);
     }
 
     if (autopilot.modo === "fila") {
