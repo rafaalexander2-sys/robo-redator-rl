@@ -58,10 +58,13 @@ export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial
 
             if (job.status === "done") {
               clearInterval(intervalo);
-              const atualizado = [...novo, { tipo: "bot", ...job.result }];
+              const r = job.result || {};
+              const tipoFinal = r.tipo === "post" ? "post" : "bot";
+              const msg = { ...r, tipo: tipoFinal };
+              const atualizado = [...novo, msg];
               setHistorico(atualizado);
               salvarSessao(atualizado);
-              if (job.result?.modeloUsado) onModeloUsado?.(job.result.modeloUsado);
+              if (r.modeloUsado) onModeloUsado?.(r.modeloUsado);
               resolve();
             } else if (job.status === "error") {
               clearInterval(intervalo);
@@ -194,7 +197,7 @@ export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial
               </div>
             )}
 
-            {(m.tipo === "bot" || m.tipo === "post") && (
+            {m.tipo !== "user" && (
               <div style={{ background: "#1a1a1a", borderRadius: 12, overflow: "hidden" }}>
                 {m.titulo && (
                   <div style={{ padding: "12px 16px", borderBottom: "1px solid #2a2a2a", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
