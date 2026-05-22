@@ -442,7 +442,8 @@ NOME OFICIAL: Use o nome em português como divulgado no Brasil (Netflix, cinema
 
 PALAVRA-CHAVE: Escolha o termo exato que o público brasileiro digita no Google para encontrar esse conteúdo. Siga esta ordem de prioridade:
 
-1. SÉRIE ou FILME: sempre preferencial. Use o nome completo como divulgado no Brasil. Exemplos: "The Boys", "Stranger Things", "Homem-Aranha"
+0. LISTA TEMÁTICA (quando o artigo for uma lista de filmes/séries/gêneros): use o TEMA da lista, não um título específico. Exemplos: "trilogias mais pesadas do cinema", "melhores filmes de terror psicológico", "séries para maratonar na netflix". O tema deve refletir a busca que levaria alguém a essa lista.
+1. SÉRIE ou FILME: quando o artigo for sobre uma obra específica. Use o nome completo como divulgado no Brasil. Exemplos: "The Boys", "Stranger Things", "Homem-Aranha"
 2. SÉRIE + TEMPORADA (quando o artigo for sobre uma temporada específica): "The Boys T5", "Euphoria T3"
 3. SÉRIE + TEMPORADA + EPISÓDIO (quando o artigo for sobre um episódio específico): "The Boys T5E8", "Breaking Bad T4E13"
 4. NOME DO ATOR/DIRETOR: SOMENTE se ele for mais buscado que a obra (ex: "Tom Hanks", "Tarantino")
