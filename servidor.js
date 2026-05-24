@@ -947,7 +947,7 @@ function isNoticiaRelevante(noticia, blogId) {
   return (KEYWORDS_NICHO[blogId] || KEYWORDS_NICHO.rl).some(kw => texto.includes(kw));
 }
 
-async function buscarFeedsGrupo(feeds, blogId) {
+async function buscarFeedsGrupo(feeds, blogId, filtrarKeywords = true) {
   const resultados = await Promise.allSettled(
     feeds.map(async ({ url, label }) => {
       const res = await fetch(url, { headers: RSS_HEADERS, signal: AbortSignal.timeout(12000) });
@@ -961,7 +961,7 @@ async function buscarFeedsGrupo(feeds, blogId) {
   for (const r of resultados) {
     if (r.status !== "fulfilled") { console.log("⚠️ Feed falhou:", r.reason?.message); continue; }
     for (const item of r.value) {
-      if (!vistos.has(item.newsUrl) && isNoticiaRelevante(item, blogId)) {
+      if (!vistos.has(item.newsUrl) && (!filtrarKeywords || isNoticiaRelevante(item, blogId))) {
         vistos.add(item.newsUrl);
         todos.push(item);
       }
@@ -983,7 +983,7 @@ async function buscarNoticiasPorNicho(blogId, forcarAtualizacao = false) {
   const [mundo, brasil, fontes] = await Promise.all([
     buscarFeedsGrupo(config.mundo, blogId),
     buscarFeedsGrupo(config.brasil, blogId),
-    config.fontes?.length ? buscarFeedsGrupo(config.fontes, blogId) : Promise.resolve([])
+    config.fontes?.length ? buscarFeedsGrupo(config.fontes, blogId, false) : Promise.resolve([])
   ]);
   console.log(`✅ RSS: ${mundo.length} mundo + ${brasil.length} brasil + ${fontes.length} fontes para ${blogId}`);
   CACHE_NOTICIAS[blogId] = { ts: agora, data: { mundo, brasil, fontes } };
@@ -1050,8 +1050,9 @@ function logPiloto(msg) {
 async function executarCicloAutopilot() {
   logPiloto(`Ciclo iniciado | geos: ${autopilot.geos.join("+")} | modo: ${autopilot.modo}`);
   try {
-    const todos = await buscarTrendsMundo(autopilot.geos, autopilot.blogId);
-    if (!todos.length) return logPiloto("Nenhuma notícia encontrada no Google News");
+    const bruto = await buscarTrendsMundo(autopilot.geos, autopilot.blogId);
+    const todos = [...(bruto.mundo || []), ...(bruto.brasil || []), ...(bruto.fontes || [])];
+    if (!todos.length) return logPiloto("Nenhuma notícia encontrada nos feeds RSS");
 
     // Evita repetir notícia que já está na fila
     const urlsNaFila = new Set(fila.map(f => f.trendUrl || "").filter(Boolean));
