@@ -175,7 +175,7 @@ export default function Trends({ blogId, onSelect }) {
           <div style={{ display: "flex", borderBottom: "1px solid #1a1a1a" }}>
             {[
               { id: "noticias", label: "📈 Em Alta" },
-              { id: "fontes", label: "🎬 Flixlândia" },
+              { id: "fontes", label: blogId === "doramania" ? "📺 TheReviewGeek" : "🎬 Flixlândia" },
               { id: "fila", label: `📥 Fila${naFila > 0 ? ` (${naFila})` : ""}` },
               { id: "config", label: "⚙️ Autopilot" }
             ].map(tab => (
