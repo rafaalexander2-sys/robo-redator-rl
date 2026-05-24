@@ -896,7 +896,7 @@ const RSS_FEEDS = {
       { url: "https://lostinbrazil.com.br/feed", label: "Lost in Brazil" }
     ],
     fontes: [
-      { url: "https://flixlandia.com.br/feed", label: "Flixlândia" }
+      { url: "https://flixlandia.com.br/feed", label: "Flixlândia", filtrar: false }
     ]
   },
   doramania: {
@@ -914,7 +914,9 @@ const RSS_FEEDS = {
       { url: "https://doraminhas.com.br/feed", label: "Doraminhas" },
       { url: "https://koreaindrama.com.br/feed", label: "Korea in Drama" }
     ],
-    fontes: []
+    fontes: [
+      { url: "https://www.thereviewgeek.com/feed/", label: "TheReviewGeek", filtrar: true }
+    ]
   }
 };
 
@@ -947,7 +949,7 @@ function isNoticiaRelevante(noticia, blogId) {
   return (KEYWORDS_NICHO[blogId] || KEYWORDS_NICHO.rl).some(kw => texto.includes(kw));
 }
 
-async function buscarFeedsGrupo(feeds, blogId, filtrarKeywords = true) {
+async function buscarFeedsGrupo(feeds, blogId, filtrarKeywordsDefault = true) {
   const resultados = await Promise.allSettled(
     feeds.map(async ({ url, label }) => {
       const res = await fetch(url, { headers: RSS_HEADERS, signal: AbortSignal.timeout(12000) });
@@ -958,10 +960,12 @@ async function buscarFeedsGrupo(feeds, blogId, filtrarKeywords = true) {
   );
   const vistos = new Set();
   const todos = [];
-  for (const r of resultados) {
+  for (let i = 0; i < resultados.length; i++) {
+    const r = resultados[i];
     if (r.status !== "fulfilled") { console.log("⚠️ Feed falhou:", r.reason?.message); continue; }
+    const filtrar = feeds[i].filtrar !== undefined ? feeds[i].filtrar : filtrarKeywordsDefault;
     for (const item of r.value) {
-      if (!vistos.has(item.newsUrl) && (!filtrarKeywords || isNoticiaRelevante(item, blogId))) {
+      if (!vistos.has(item.newsUrl) && (!filtrar || isNoticiaRelevante(item, blogId))) {
         vistos.add(item.newsUrl);
         todos.push(item);
       }
