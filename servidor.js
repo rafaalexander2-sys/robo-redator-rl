@@ -461,6 +461,7 @@ TÍTULO SEO (Rank Math): Máximo absoluto de 57 caracteres contando espaços e p
 Regras do título:
 - ADAPTE o título original do artigo fonte: use o mesmo tema e gancho como inspiração, mas reescreva em português com CTR elevado dentro de 57 chars. Não traduza literalmente — recrie com impacto.
 - Inclua a palavra-chave preferencialmente no início ou nos primeiros 3 palavras
+- FORMATO NO TÍTULO: quando o artigo for FINAL EXPLICADO de série, filme ou episódio, o título OBRIGATORIAMENTE deve conter uma das expressões: "final explicado", "o que acontece no final", "o final de [X] explicado". Exemplos: "The Boys T5: o final explicado", "O final de Succession explicado"
 - Use estratégias de alto CTR: número + benefício ("5 cenas que provam..."), pergunta direta ("O final de X faz sentido?"), revelação ("O que realmente acontece com..."), tensão emocional ("O erro que destruiu...")
 - Sem ponto final. Sem traço, travessão ou hífen separando partes (nem "—", nem " - ", nem "–"). Use dois pontos se precisar separar conceitos
 - Se tiver 58 chars ou mais, reescreva do zero — não corte palavras
