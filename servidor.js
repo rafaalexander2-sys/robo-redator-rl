@@ -585,6 +585,19 @@ async function gerarHub(topico, blogId) {
 
   console.log(`🗂️ Hub "${topico}": ${postsExistentes.length} posts encontrados`);
 
+  // Buscar imagem do Wikimedia para o hero
+  let imagemHeroUrl = "";
+  try {
+    const wikiRes = await fetch(
+      `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(topico)}&prop=pageimages&format=json&pithumbsize=1200&origin=*`,
+      { signal: AbortSignal.timeout(6000) }
+    );
+    const wikiData = await wikiRes.json();
+    const pages = wikiData?.query?.pages || {};
+    const page = Object.values(pages)[0];
+    if (page?.thumbnail?.source) imagemHeroUrl = page.thumbnail.source;
+  } catch { /* continua sem imagem */ }
+
   // Gerar HTML do hub com Claude
   const corDestaque = topico.toLowerCase().includes("marvel") ? "#e23636" : topico.toLowerCase().includes("dc") ? "#0075f2" : topico.toLowerCase().includes("star wars") ? "#ffe81f" : topico.toLowerCase().includes("dorama") ? "#e91e8c" : "#f5c518";
 
@@ -606,9 +619,9 @@ CRÍTICO: Envolva TODO o conteúdo em um wrapper escuro para garantir que o text
 <div style="background:#0d0d0d;color:#fff;padding:32px 24px;border-radius:16px;font-family:system-ui,-apple-system,sans-serif;">
 
   1. HERO (dentro do wrapper)
-  <div style="background:linear-gradient(135deg,#111 0%,#1a1a1a 100%);padding:64px 32px;text-align:center;border-radius:12px;margin-bottom:48px;">
-    <h2 style="font-size:2.4em;color:#fff;margin:0 0 12px;font-weight:800;">Universo ${topicoTitulo}</h2>
-    <p style="color:#aaa;font-size:1.1em;margin:0 0 28px;">[subtítulo descritivo 1 linha]</p>
+  ATENÇÃO: O WordPress já renderiza o título da página como H1 acima do conteúdo. NÃO repita o título dentro do hero. Use apenas imagem + subtítulo + botões.
+  ${imagemHeroUrl ? `<div style="background:linear-gradient(to bottom,rgba(0,0,0,0.3),rgba(0,0,0,0.85)),url('${imagemHeroUrl}') center/cover no-repeat;padding:64px 32px;text-align:center;border-radius:12px;margin-bottom:48px;min-height:300px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;">` : `<div style="background:linear-gradient(135deg,#111 0%,#1a1a1a 100%);padding:64px 32px;text-align:center;border-radius:12px;margin-bottom:48px;">`}
+    <p style="color:#ddd;font-size:1.15em;margin:0 0 28px;line-height:1.6;max-width:620px;">[subtítulo descritivo 1-2 linhas sobre o universo]</p>
     <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;">
       [6 botões âncora: <a href="#id" style="background:${corDestaque};color:#fff;padding:9px 20px;border-radius:20px;text-decoration:none;font-weight:600;font-size:0.9em;">Label</a>]
     </div>
