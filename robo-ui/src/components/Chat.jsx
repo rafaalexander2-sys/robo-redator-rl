@@ -14,6 +14,7 @@ export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial
   const [processando, setProcessando] = useState(null);
   const [sessaoId] = useState(sessaoInicial?.id || Date.now());
   const enviandoRef = useRef(false);
+  const [modoCluster, setModoCluster] = useState(false);
 
   useEffect(() => {
     if (trendUrl && !carregando && !enviandoRef.current) {
@@ -96,6 +97,56 @@ export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial
     const texto = mensagem;
     setMensagem("");
     await enviarComUrl(texto);
+  }
+
+  async function enviarCluster() {
+    if (!mensagem || carregando || enviandoRef.current) return;
+    const texto = mensagem;
+    setMensagem("");
+    enviandoRef.current = true;
+    setCarregando(true);
+    const novo = [...historico, { tipo: "user", texto: `🗂️ Cluster: ${texto}` }];
+    setHistorico(novo);
+
+    try {
+      const response = await fetch(`${API}/api/cluster`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ topico: texto, blogId })
+      });
+      if (!response.ok) throw new Error(`Servidor retornou ${response.status}`);
+      const { jobId } = await response.json();
+      let tentativas = 0;
+      await new Promise((resolve) => {
+        const intervalo = setInterval(async () => {
+          tentativas++;
+          try {
+            const statusRes = await fetch(`${API}/api/job/${jobId}`);
+            const job = await statusRes.json();
+            if (job.status === "done") {
+              clearInterval(intervalo);
+              const atualizado = [...novo, { ...job.result }];
+              setHistorico(atualizado);
+              salvarSessao(atualizado);
+              resolve();
+            } else if (job.status === "error") {
+              clearInterval(intervalo);
+              setHistorico([...novo, { tipo: "bot", html: `Erro: ${job.erro}` }]);
+              resolve();
+            } else if (tentativas >= 30) {
+              clearInterval(intervalo);
+              setHistorico([...novo, { tipo: "bot", html: "⚠️ Timeout. Tente novamente." }]);
+              resolve();
+            }
+          } catch { if (tentativas >= 30) { clearInterval(intervalo); resolve(); } }
+        }, 2000);
+      });
+    } catch (err) {
+      setHistorico([...novo, { tipo: "bot", html: `Erro: ${err.message}` }]);
+    }
+
+    setCarregando(false);
+    enviandoRef.current = false;
   }
 
   async function revisar(post) {
@@ -197,7 +248,36 @@ export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial
               </div>
             )}
 
-            {m.tipo !== "user" && (
+            {m.tipo === "cluster" && m.cluster && (
+              <div style={{ background: "#1a1a1a", borderRadius: 12, overflow: "hidden" }}>
+                <div style={{ padding: "14px 18px", borderBottom: "1px solid #2a2a2a", background: "#111" }}>
+                  <span style={{ fontSize: 11, color: "#888", textTransform: "uppercase", letterSpacing: 1 }}>🗂️ Cluster · Topical Authority</span>
+                  <p style={{ margin: "4px 0 0", fontSize: 15, fontWeight: "bold" }}>{m.cluster.topico}</p>
+                </div>
+                <div style={{ padding: "14px 18px" }}>
+                  <div style={{ marginBottom: 12, padding: "10px 14px", background: "#0d2b0d", borderRadius: 8, borderLeft: "3px solid #4caf50" }}>
+                    <span style={{ fontSize: 10, color: "#4caf50", fontWeight: "bold", textTransform: "uppercase", letterSpacing: 1 }}>Página Pilar</span>
+                    <p style={{ margin: "4px 0 2px", fontSize: 13, fontWeight: "bold", color: "#fff" }}>{m.cluster.paginaPilar?.titulo}</p>
+                    <p style={{ margin: 0, fontSize: 11, color: "#888" }}>🔑 {m.cluster.paginaPilar?.keyword} · {m.cluster.paginaPilar?.angulo}</p>
+                  </div>
+                  <p style={{ margin: "0 0 8px", fontSize: 11, color: "#666", textTransform: "uppercase", letterSpacing: 1 }}>Artigos de Suporte ({m.cluster.artigos?.length})</p>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    {m.cluster.artigos?.map((a, idx) => (
+                      <div key={idx} style={{ padding: "8px 12px", background: "#141414", borderRadius: 8, borderLeft: "3px solid #333" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 3 }}>
+                          <span style={{ fontSize: 10, padding: "2px 6px", borderRadius: 4, background: "#222", color: "#f5c518", fontWeight: "bold" }}>{a.tipo}</span>
+                          <span style={{ fontSize: 10, padding: "2px 6px", borderRadius: 4, background: a.kd === "baixo" ? "#0d2b0d" : "#2b1a0d", color: a.kd === "baixo" ? "#4caf50" : "#f5c518" }}>KD {a.kd}</span>
+                        </div>
+                        <p style={{ margin: "0 0 2px", fontSize: 13, fontWeight: "600", color: "#eee" }}>{a.titulo}</p>
+                        <p style={{ margin: 0, fontSize: 11, color: "#777" }}>🔑 {a.keyword} · {a.angulo}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {m.tipo !== "user" && m.tipo !== "cluster" && (
               <div style={{ background: "#1a1a1a", borderRadius: 12, overflow: "hidden" }}>
                 {m.titulo && (
                   <div style={{ padding: "12px 16px", borderBottom: "1px solid #2a2a2a", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
@@ -262,17 +342,37 @@ export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial
         )}
       </div>
 
-      <div style={{ padding: "16px 32px 24px", borderTop: "1px solid #1e1e1e", display: "flex", gap: 10 }}>
-        <input
-          value={mensagem}
-          onChange={(e) => setMensagem(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && enviar()}
-          placeholder={`Cole uma URL para o ${BLOGS.find(b => b.id === blogId)?.nome}...`}
-          style={{ flex: 1, padding: "14px 16px", background: "#141414", border: "1px solid #2a2a2a", color: "#fff", borderRadius: 10, fontSize: 14, outline: "none" }}
-        />
-        <button onClick={enviar} disabled={carregando} style={{ background: "#f5c518", border: "none", padding: "14px 22px", borderRadius: 10, color: "#000", fontWeight: "bold", cursor: "pointer", fontSize: 14, opacity: carregando ? 0.6 : 1 }}>
-          {carregando ? "..." : "Enviar"}
-        </button>
+      <div style={{ padding: "12px 32px 24px", borderTop: "1px solid #1e1e1e" }}>
+        <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
+          <button
+            onClick={() => setModoCluster(false)}
+            style={{ padding: "5px 12px", borderRadius: 6, border: "1px solid #333", background: !modoCluster ? "#f5c518" : "#1a1a1a", color: !modoCluster ? "#000" : "#888", fontSize: 11, fontWeight: "bold", cursor: "pointer" }}
+          >
+            URL
+          </button>
+          <button
+            onClick={() => setModoCluster(true)}
+            style={{ padding: "5px 12px", borderRadius: 6, border: "1px solid #333", background: modoCluster ? "#f5c518" : "#1a1a1a", color: modoCluster ? "#000" : "#888", fontSize: 11, fontWeight: "bold", cursor: "pointer" }}
+          >
+            🗂️ Cluster
+          </button>
+        </div>
+        <div style={{ display: "flex", gap: 10 }}>
+          <input
+            value={mensagem}
+            onChange={(e) => setMensagem(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && (modoCluster ? enviarCluster() : enviar())}
+            placeholder={modoCluster ? "Digite um tópico: ex: Evangelion, Breaking Bad..." : `Cole uma URL para o ${BLOGS.find(b => b.id === blogId)?.nome}...`}
+            style={{ flex: 1, padding: "14px 16px", background: "#141414", border: `1px solid ${modoCluster ? "#f5c518" : "#2a2a2a"}`, color: "#fff", borderRadius: 10, fontSize: 14, outline: "none" }}
+          />
+          <button
+            onClick={modoCluster ? enviarCluster : enviar}
+            disabled={carregando}
+            style={{ background: "#f5c518", border: "none", padding: "14px 22px", borderRadius: 10, color: "#000", fontWeight: "bold", cursor: "pointer", fontSize: 14, opacity: carregando ? 0.6 : 1 }}
+          >
+            {carregando ? "..." : (modoCluster ? "Mapear" : "Enviar")}
+          </button>
+        </div>
       </div>
     </div>
   );
