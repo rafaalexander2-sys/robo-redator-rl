@@ -677,54 +677,45 @@ REGRAS FINAIS:
   // Remove markdown code fences if present
   htmlHub = htmlHub.replace(/^```html?\n?/i, "").replace(/\n?```$/i, "").trim();
 
-  // Publicar como WordPress PAGE
-  const wpRes = await fetch(`${blog.url}/wp-json/wp/v2/pages`, {
-    method: "POST",
+  // Verificar se já existe página com esse slug para atualizar ao invés de criar nova
+  const slugCheckRes = await fetch(
+    `${blog.url}/wp-json/wp/v2/pages?slug=${encodeURIComponent(topicoSlug)}&_fields=id,link,slug`,
+    { headers: { "Authorization": `Basic ${blog.auth}` }, signal: AbortSignal.timeout(8000) }
+  );
+  const slugCheckData = await slugCheckRes.json();
+  const existingPage = Array.isArray(slugCheckData) && slugCheckData.length > 0 ? slugCheckData[0] : null;
+
+  const pagePayload = {
+    title: `Universo ${topicoTitulo}`,
+    content: htmlHub,
+    status: "publish",
+    slug: topicoSlug,
+    excerpt: `Hub editorial completo sobre ${topicoTitulo}: cronologia, personagens, multiverso, HQs, teorias e FAQs.`,
+    meta: {
+      rank_math_focus_keyword: topicoTitulo,
+      rank_math_description: `Tudo sobre ${topicoTitulo}: cronologia completa, personagens explicados, multiverso, HQs essenciais e análises. O guia definitivo do Recorte Lírico.`,
+      rank_math_title: `Universo ${topicoTitulo}: Guia Completo, Cronologia e Personagens`,
+      rank_math_robots: "index follow"
+    }
+  };
+
+  const wpUrl = existingPage
+    ? `${blog.url}/wp-json/wp/v2/pages/${existingPage.id}`
+    : `${blog.url}/wp-json/wp/v2/pages`;
+
+  const wpRes = await fetch(wpUrl, {
+    method: existingPage ? "PUT" : "POST",
     headers: {
       "Authorization": `Basic ${blog.auth}`,
       "Content-Type": "application/json"
     },
-    body: JSON.stringify({
-      title: `Universo ${topicoTitulo}`,
-      content: htmlHub,
-      status: "publish",
-      slug: topicoSlug,
-      excerpt: `Hub editorial completo sobre ${topicoTitulo}: cronologia, personagens, multiverso, HQs, teorias e FAQs.`,
-      meta: {
-        rank_math_focus_keyword: topicoTitulo,
-        rank_math_description: `Tudo sobre ${topicoTitulo}: cronologia completa, personagens explicados, multiverso, HQs essenciais e análises. O guia definitivo do Recorte Lírico.`,
-        rank_math_title: `Universo ${topicoTitulo}: Guia Completo, Cronologia e Personagens`,
-        rank_math_robots: "index follow"
-      }
-    })
+    body: JSON.stringify(pagePayload)
   });
 
   const wpData = await wpRes.json();
 
   if (!wpData.link) {
-    // If page already exists (slug conflict), try to update
-    if (wpData.code === "rest_post_invalid_field" || wpData.status === 400 || (wpData.message && wpData.message.includes("slug"))) {
-      // Try creating with modified slug
-      const wpRes2 = await fetch(`${blog.url}/wp-json/wp/v2/pages`, {
-        method: "POST",
-        headers: {
-          "Authorization": `Basic ${blog.auth}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          title: `Universo ${topicoTitulo}`,
-          content: htmlHub,
-          status: "publish",
-          slug: `${topicoSlug}-hub`,
-          excerpt: `Hub editorial completo sobre ${topicoTitulo}.`,
-        })
-      });
-      const wpData2 = await wpRes2.json();
-      if (wpData2.link) {
-        return { tipo: "hub", url: wpData2.link, topico: topicoTitulo, posts: postsExistentes.length };
-      }
-    }
-    throw new Error(wpData.message || "Falha ao criar página no WordPress");
+    throw new Error(wpData.message || "Falha ao criar/atualizar página no WordPress");
   }
 
   return { tipo: "hub", url: wpData.link, topico: topicoTitulo, posts: postsExistentes.length };
