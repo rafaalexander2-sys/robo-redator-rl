@@ -586,52 +586,86 @@ async function gerarHub(topico, blogId) {
   console.log(`🗂️ Hub "${topico}": ${postsExistentes.length} posts encontrados`);
 
   // Gerar HTML do hub com Claude
-  const promptHub = `Você é um especialista em SEO editorial. Crie o HTML completo de uma HUB PAGE semântica para "${topicoTitulo}" no blog ${blog.nome} (${blog.url}).
+  const corDestaque = topico.toLowerCase().includes("marvel") ? "#e23636" : topico.toLowerCase().includes("dc") ? "#0075f2" : topico.toLowerCase().includes("star wars") ? "#ffe81f" : topico.toLowerCase().includes("dorama") ? "#e91e8c" : "#f5c518";
 
-POSTS EXISTENTES no blog sobre este tópico (use os links reais quando relevante):
-${postsExistentes.length > 0 ? postsExistentes.map(p => `- ${p.titulo}: ${p.url}`).join("\n") : "Nenhum ainda — use links relativos como /${topicoSlug}/[nome-artigo]/ como placeholder"}
+  const promptHub = `Você é um especialista em SEO editorial e HTML. Crie uma HUB PAGE semântica completa para "${topicoTitulo}" no blog ${blog.nome} (${blog.url}).
 
-ESTRUTURA OBRIGATÓRIA — gere HTML completo com estas seções:
+POSTS EXISTENTES no blog (use os links reais nos cards quando o título for relevante):
+${postsExistentes.length > 0 ? postsExistentes.map(p => `- ${p.titulo}: ${p.url}`).join("\n") : "Nenhum ainda — use links como /${topicoSlug}/nome-do-artigo/ como placeholder"}
 
-1. HERO: título "Universo ${topicoTitulo}", subtítulo descritivo, navegação âncora para as seções (#cronologia #personagens #multiverso #hqs #teorias #faq)
+CRÍTICO — REGRAS DE ESTILO:
+- WordPress REMOVE blocos <style>. Use EXCLUSIVAMENTE atributos style="" inline em cada elemento.
+- NUNCA use <style>, classes CSS ou seletores externos. TUDO inline.
+- Dark theme: backgrounds #0d0d0d e #1a1a1a, texto #ffffff e #cccccc
+- Cor de destaque: ${corDestaque}
+- Fonte: system-ui, sans-serif
 
-2. CRONOLOGIA (#cronologia): 5 cards com título, descrição 1 linha, link
+ESTRUTURA HTML OBRIGATÓRIA — gere nesta ordem exata:
 
-3. PERSONAGENS (#personagens): 6 cards de personagens principais com título, descrição 1 linha, link
+1. HERO
+<div style="background:linear-gradient(135deg,#0d0d0d 0%,#1a1a1a 100%);padding:64px 32px;text-align:center;border-radius:12px;margin-bottom:48px;">
+  <h2 style="font-size:2.4em;color:#fff;margin:0 0 12px;font-weight:800;">Universo ${topicoTitulo}</h2>
+  <p style="color:#aaa;font-size:1.1em;margin:0 0 28px;">[subtítulo descritivo 1 linha]</p>
+  <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;">
+    [6 botões âncora: <a href="#id" style="background:${corDestaque};color:#fff;padding:9px 20px;border-radius:20px;text-decoration:none;font-weight:600;font-size:0.9em;">Label</a>]
+  </div>
+</div>
 
-4. MULTIVERSO (#multiverso): 4-5 cards sobre lore/universo expandido
+2. SEÇÃO CRONOLOGIA (id="cronologia")
+<div id="cronologia" style="margin-bottom:48px;">
+  <h2 style="color:#fff;font-size:1.5em;border-left:4px solid ${corDestaque};padding-left:14px;margin-bottom:20px;">Cronologia</h2>
+  <div style="display:flex;flex-wrap:wrap;gap:16px;">
+    [5 cards — cada card: <div style="flex:1 1 240px;background:#1a1a1a;border-radius:10px;padding:20px;border-top:3px solid ${corDestaque};">
+      <h3 style="color:#fff;margin:0 0 8px;font-size:1em;">[título]</h3>
+      <p style="color:#999;font-size:0.88em;margin:0 0 14px;line-height:1.5;">[descrição 1 linha]</p>
+      <a href="[url]" style="color:${corDestaque};font-size:0.85em;font-weight:600;text-decoration:none;">Ver artigo →</a>
+    </div>]
+  </div>
+</div>
 
-5. HQS (#hqs): 4-5 cards sobre histórias em quadrinhos essenciais
+3. SEÇÃO PERSONAGENS (id="personagens") — mesmo padrão, 6 cards
 
-6. TEORIAS E ANÁLISES (#teorias): 3-4 cards de análises editoriais
+4. SEÇÃO UNIVERSO/LORE (id="multiverso") — mesmo padrão, 5 cards sobre lore/multiverso/universo expandido
 
-7. FAQ (#faq): accordion com 5 perguntas reais que o público pesquisa sobre ${topicoTitulo} (formato <details><summary>Pergunta?</summary><p>Resposta completa.</p></details>)
+5. SEÇÃO HQS (id="hqs") — mesmo padrão, 4 cards sobre histórias em quadrinhos essenciais
 
-8. HUBS RELACIONADOS: links para outros universos (DC, Star Wars, etc.)
+6. SEÇÃO TEORIAS E ANÁLISES (id="teorias") — mesmo padrão, 3 cards de análises editoriais únicas
 
-9. CTA NEWSLETTER: "Receba cronologias, teorias e guias geek exclusivos — Recorte Insider"
+7. FAQ (id="faq")
+<div id="faq" style="margin-bottom:48px;">
+  <h2 style="color:#fff;font-size:1.5em;border-left:4px solid ${corDestaque};padding-left:14px;margin-bottom:20px;">Perguntas Frequentes</h2>
+  [5 perguntas reais — cada uma: <details style="background:#1a1a1a;border-radius:8px;margin-bottom:10px;padding:16px 20px;">
+    <summary style="color:#fff;font-weight:600;cursor:pointer;font-size:0.95em;">[Pergunta?]</summary>
+    <p style="color:#bbb;margin:12px 0 0;font-size:0.9em;line-height:1.6;">[Resposta completa em 2-3 frases.]</p>
+  </details>]
+</div>
 
-REGRAS DE ESTILO (inline CSS + bloco <style>):
-- Dark theme: fundo #0d0d0d e #1a1a1a
-- Cor de destaque: #e23636 (vermelho Marvel)
-- Cards com border-radius 10px, hover sutil
-- Grid responsivo (auto-fill, minmax 260px)
-- Hero com gradiente escuro, texto branco
-- Tipografia clara e legível
-- Botões âncora estilo pill no hero
-- Parece plataforma de mídia, NÃO blog tradicional
-- Lazy load: adicionar loading="lazy" em todas as imgs
+8. HUBS RELACIONADOS
+<div style="margin-bottom:48px;">
+  <h2 style="color:#fff;font-size:1.5em;border-left:4px solid ${corDestaque};padding-left:14px;margin-bottom:20px;">Explore Outros Universos</h2>
+  <div style="display:flex;flex-wrap:wrap;gap:12px;">
+    [links para: DC, Star Wars, One Piece, Duna, Naruto, etc — excluindo o tópico atual
+    <a href="/[slug]/" style="background:#1a1a1a;color:#ccc;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600;border:1px solid #333;">🌐 [Nome]</a>]
+  </div>
+</div>
 
-SCHEMA MARKUP — adicionar no final do HTML:
-- CollectionPage com name, description, url, hasPart (lista dos posts reais se existirem)
-- FAQPage com as 5 perguntas do accordion
-- BreadcrumbList: Blog > ${topicoTitulo}
+9. CTA NEWSLETTER
+<div style="background:linear-gradient(135deg,#1a1a1a,#111);border:1px solid #333;border-radius:12px;padding:40px 32px;text-align:center;margin-bottom:48px;">
+  <h3 style="color:#fff;font-size:1.4em;margin:0 0 10px;">📬 Recorte Insider</h3>
+  <p style="color:#999;margin:0 0 20px;">Receba cronologias, teorias e guias geek exclusivos toda semana.</p>
+  <a href="/newsletter/" style="background:${corDestaque};color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:700;font-size:1em;">Entrar no Recorte Insider</a>
+</div>
 
-IMPORTANTE:
-- Use os links REAIS dos posts existentes fornecidos acima quando couber
-- Para artigos que não existem ainda, use links relativos com slug descritivo
-- HTML deve ser limpo, semântico, sem JS complexo
-- Retorne APENAS o HTML, sem explicações, sem markdown, sem \`\`\``;
+SCHEMA MARKUP — adicionar no final (JSON-LD é permitido pelo WordPress):
+- CollectionPage com name, description, url, hasPart dos posts reais
+- FAQPage com as 5 perguntas
+- BreadcrumbList: Recorte Lírico > ${topicoTitulo}
+
+REGRAS FINAIS:
+- Use os links REAIS dos posts existentes fornecidos acima
+- Para artigos não existentes, use slug descritivo: /${topicoSlug}/nome-do-artigo/
+- loading="lazy" em todas as imagens
+- Retorne APENAS o HTML final, sem explicações, sem \`\`\`, sem comentários fora do HTML`;
 
   const message = await anthropic.messages.create({
     model: "claude-haiku-4-5-20251001",
