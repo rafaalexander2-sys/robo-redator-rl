@@ -342,36 +342,121 @@ async function prepararPost(body) {
   const { titulo, conteudo, slug, categoria, metaDescription, palavraChave, nomeBusca, nomeBuscaEN, blogId, imagemArtigoUrl } = body;
   const blog = getBlog(blogId);
   const categoriaId = getCategoriaId(blog, categoria);
-  const conteudoLimpo = conteudo.replace(/<h1[^>]*>.*?<\/h1>/is, "");
+  let conteudoLimpo = conteudo.replace(/<h1[^>]*>.*?<\/h1>/is, "");
   const altText = palavraChave || nomeBusca || titulo;
 
   let imagemUrl = null;
   let mediaId = null;
+
+  // Buscar posts relacionados em paralelo com a imagem
+  const postsPromise = buscarPostsRelacionados(blog, palavraChave, nomeBusca);
 
   // 1ª prioridade: imagem do próprio artigo original (og:image scrapeada)
   if (imagemArtigoUrl) {
     console.log("🖼️ Usando imagem do artigo:", imagemArtigoUrl);
     imagemUrl = imagemArtigoUrl;
   } else {
-    // 2ª prioridade: TMDb com nome completo
     const termoBusca = nomeBuscaEN || nomeBusca || titulo;
     console.log("🖼️ Buscando no TMDb:", termoBusca);
     imagemUrl = await buscarImagemTMDb(termoBusca);
   }
 
-  if (imagemUrl) {
-    mediaId = await uploadImagemWP(blog, imagemUrl, altText);
-    console.log("✅ Imagem ID:", mediaId);
-    // Se a imagem do artigo falhar no upload, tenta TMDb como fallback
-    if (!mediaId && imagemArtigoUrl) {
-      const termoBusca = nomeBuscaEN || nomeBusca || titulo;
-      console.log("⚠️ Upload falhou, tentando TMDb:", termoBusca);
-      const tmdbUrl = await buscarImagemTMDb(termoBusca);
-      if (tmdbUrl) mediaId = await uploadImagemWP(blog, tmdbUrl, altText);
-    }
-  }
+  const [, postsRelacionados] = await Promise.all([
+    (async () => {
+      if (imagemUrl) {
+        mediaId = await uploadImagemWP(blog, imagemUrl, altText);
+        console.log("✅ Imagem ID:", mediaId);
+        if (!mediaId && imagemArtigoUrl) {
+          const termoBusca = nomeBuscaEN || nomeBusca || titulo;
+          console.log("⚠️ Upload falhou, tentando TMDb:", termoBusca);
+          const tmdbUrl = await buscarImagemTMDb(termoBusca);
+          if (tmdbUrl) mediaId = await uploadImagemWP(blog, tmdbUrl, altText);
+        }
+      }
+    })(),
+    postsPromise
+  ]);
+
+  // Injetar links internos
+  conteudoLimpo = injetarLinksInternos(conteudoLimpo, postsRelacionados, titulo);
+  console.log(`🔗 Links internos: ${postsRelacionados.length} posts encontrados`);
+
+  // Adicionar schema markup (Article + FAQPage se existir FAQ)
+  const schema = gerarSchemaMarkup(titulo, conteudoLimpo, palavraChave, blog.nome, blog.url);
+  conteudoLimpo = conteudoLimpo + schema;
+  console.log("📊 Schema markup injetado");
 
   return { blog, titulo, conteudoLimpo, slug, categoriaId, metaDescription, palavraChave, mediaId };
+}
+
+// ─── SCHEMA MARKUP ───
+function gerarSchemaMarkup(titulo, html, palavraChave, blogNome, blogUrl) {
+  const schemas = [];
+  schemas.push({
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": titulo,
+    "keywords": palavraChave,
+    "inLanguage": "pt-BR",
+    "publisher": { "@type": "Organization", "name": blogNome, "url": blogUrl }
+  });
+  const faqPairs = [];
+  const h3Regex = /<h3[^>]*>([\s\S]*?)<\/h3>\s*<p[^>]*>([\s\S]*?)<\/p>/gi;
+  let match;
+  while ((match = h3Regex.exec(html)) !== null) {
+    const q = match[1].replace(/<[^>]+>/g, "").trim();
+    const a = match[2].replace(/<[^>]+>/g, "").trim();
+    if (q && a && q.length < 250 && q.includes("?")) faqPairs.push({ q, a });
+  }
+  if (faqPairs.length >= 2) {
+    schemas.push({
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": faqPairs.map(p => ({
+        "@type": "Question",
+        "name": p.q,
+        "acceptedAnswer": { "@type": "Answer", "text": p.a }
+      }))
+    });
+  }
+  return "\n" + schemas.map(s => `<script type="application/ld+json">\n${JSON.stringify(s, null, 2)}\n</script>`).join("\n");
+}
+
+// ─── INTERNAL LINKING ───
+async function buscarPostsRelacionados(blog, palavraChave, nomeBusca) {
+  const termos = [palavraChave, nomeBusca].filter(Boolean)
+    .filter((v, i, a) => a.indexOf(v) === i).slice(0, 2);
+  const postsMap = new Map();
+  for (const termo of termos) {
+    try {
+      const res = await fetch(
+        `${blog.url}/wp-json/wp/v2/posts?search=${encodeURIComponent(termo)}&per_page=5&_fields=id,title,link&status=publish`,
+        { signal: AbortSignal.timeout(8000) }
+      );
+      const posts = await res.json();
+      if (Array.isArray(posts)) {
+        posts.forEach(p => postsMap.set(p.link, {
+          titulo: p.title.rendered.replace(/&amp;/g, "&").replace(/&#(\d+);/g, (_, c) => String.fromCharCode(c)),
+          url: p.link
+        }));
+      }
+    } catch {}
+  }
+  return [...postsMap.values()].slice(0, 4);
+}
+
+function injetarLinksInternos(html, posts, tituloAtual) {
+  if (!posts?.length) return html;
+  const tituloCurto = tituloAtual.toLowerCase().slice(0, 25);
+  const filtrados = posts.filter(p => !p.titulo.toLowerCase().includes(tituloCurto)).slice(0, 3);
+  if (!filtrados.length) return html;
+  const secao = `\n<div style="background:#f8f9fa;border-left:4px solid #e91e63;padding:14px 18px;margin:24px 0;border-radius:0 8px 8px 0;">
+<p style="margin:0 0 8px;font-weight:700;font-size:0.82em;text-transform:uppercase;letter-spacing:0.06em;color:#666;">Leia também</p>
+${filtrados.map(p => `<p style="margin:4px 0;"><a href="${p.url}" rel="noopener">${p.titulo}</a></p>`).join("\n")}
+</div>\n`;
+  const lastH2 = html.lastIndexOf("<h2");
+  if (lastH2 > 200) return html.slice(0, lastH2) + secao + html.slice(lastH2);
+  return html + secao;
 }
 
 app.use((req, res, next) => {
@@ -398,6 +483,73 @@ app.get("/api/job/:id", (req, res) => {
   if (!job) return res.status(404).json({ erro: "Job não encontrado" });
   res.json(job);
 });
+
+app.post("/api/cluster", (req, res) => {
+  const { topico, blogId } = req.body;
+  if (!topico) return res.status(400).json({ erro: "topico obrigatório" });
+  const jobId = Date.now().toString();
+  jobs.set(jobId, { status: "pending", criadoEm: Date.now() });
+  res.json({ jobId });
+  gerarCluster(topico, blogId)
+    .then(result => jobs.set(jobId, { status: "done", result, criadoEm: Date.now() }))
+    .catch(err => jobs.set(jobId, { status: "error", erro: err.message, criadoEm: Date.now() }));
+});
+
+async function gerarCluster(topico, blogId) {
+  const blog = getBlog(blogId);
+  const prompt = `Você é um estrategista de SEO especializado em topical authority para blogs de entretenimento brasileiros.
+
+Crie um CLUSTER COMPLETO de topical authority para: "${topico}"
+
+Blog: ${blog.nome} — ${blog.prompt}
+
+REGRAS:
+- Gere exatamente 8 artigos de suporte (não a página pilar)
+- Keywords long-tail com baixa concorrência (KD estimado baixo/médio)
+- Foco em: final explicado, personagens, timeline, ordem cronológica, curiosidades, listas temáticas, comparações, guia completo
+- ZERO notícias ou conteúdo trending efêmero — apenas evergreen
+- Títulos em português brasileiro com CTR alto (max 57 chars)
+- Keywords = termos que brasileiros realmente digitam no Google
+
+Retorne APENAS JSON válido:
+{
+  "topico": "string",
+  "paginaPilar": {
+    "titulo": "string max 57 chars",
+    "slug": "string max 30 chars",
+    "keyword": "string",
+    "angulo": "string 1 linha"
+  },
+  "artigos": [
+    {
+      "titulo": "string max 57 chars",
+      "slug": "string max 30 chars",
+      "keyword": "string long-tail",
+      "tipo": "final-explicado|lista|personagem|timeline|curiosidades|review|comparacao|guia",
+      "angulo": "string 1 linha",
+      "kd": "baixo|medio",
+      "intencao": "informacional|navegacional"
+    }
+  ]
+}`;
+
+  if (!anthropic) throw new Error("Claude não disponível para gerar cluster");
+
+  const message = await anthropic.messages.create({
+    model: "claude-haiku-4-5-20251001",
+    max_tokens: 2000,
+    messages: [{ role: "user", content: prompt }]
+  });
+
+  const raw = message.content[0].text.replace(/```json/g, "").replace(/```/g, "").trim();
+  let cluster;
+  try { cluster = JSON.parse(raw); } catch {
+    const m = raw.match(/\{[\s\S]*\}/);
+    if (!m) throw new Error("Resposta inválida do modelo para cluster");
+    cluster = JSON.parse(m[0]);
+  }
+  return { tipo: "cluster", cluster, topico, blogId };
+}
 
 async function processarChat(mensagem, blogId) {
   const blog = getBlog(blogId);
