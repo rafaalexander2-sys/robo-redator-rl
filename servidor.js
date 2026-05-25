@@ -602,59 +602,64 @@ CRÍTICO — REGRAS DE ESTILO:
 
 ESTRUTURA HTML OBRIGATÓRIA — gere nesta ordem exata:
 
-1. HERO
-<div style="background:linear-gradient(135deg,#0d0d0d 0%,#1a1a1a 100%);padding:64px 32px;text-align:center;border-radius:12px;margin-bottom:48px;">
-  <h2 style="font-size:2.4em;color:#fff;margin:0 0 12px;font-weight:800;">Universo ${topicoTitulo}</h2>
-  <p style="color:#aaa;font-size:1.1em;margin:0 0 28px;">[subtítulo descritivo 1 linha]</p>
-  <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;">
-    [6 botões âncora: <a href="#id" style="background:${corDestaque};color:#fff;padding:9px 20px;border-radius:20px;text-decoration:none;font-weight:600;font-size:0.9em;">Label</a>]
+CRÍTICO: Envolva TODO o conteúdo em um wrapper escuro para garantir que o texto branco fique visível sobre o fundo branco do tema WordPress:
+<div style="background:#0d0d0d;color:#fff;padding:32px 24px;border-radius:16px;font-family:system-ui,-apple-system,sans-serif;">
+
+  1. HERO (dentro do wrapper)
+  <div style="background:linear-gradient(135deg,#111 0%,#1a1a1a 100%);padding:64px 32px;text-align:center;border-radius:12px;margin-bottom:48px;">
+    <h2 style="font-size:2.4em;color:#fff;margin:0 0 12px;font-weight:800;">Universo ${topicoTitulo}</h2>
+    <p style="color:#aaa;font-size:1.1em;margin:0 0 28px;">[subtítulo descritivo 1 linha]</p>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;">
+      [6 botões âncora: <a href="#id" style="background:${corDestaque};color:#fff;padding:9px 20px;border-radius:20px;text-decoration:none;font-weight:600;font-size:0.9em;">Label</a>]
+    </div>
   </div>
-</div>
 
-2. SEÇÃO CRONOLOGIA (id="cronologia")
-<div id="cronologia" style="margin-bottom:48px;">
-  <h2 style="color:#fff;font-size:1.5em;border-left:4px solid ${corDestaque};padding-left:14px;margin-bottom:20px;">Cronologia</h2>
-  <div style="display:flex;flex-wrap:wrap;gap:16px;">
-    [5 cards — cada card: <div style="flex:1 1 240px;background:#1a1a1a;border-radius:10px;padding:20px;border-top:3px solid ${corDestaque};">
-      <h3 style="color:#fff;margin:0 0 8px;font-size:1em;">[título]</h3>
-      <p style="color:#999;font-size:0.88em;margin:0 0 14px;line-height:1.5;">[descrição 1 linha]</p>
-      <a href="[url]" style="color:${corDestaque};font-size:0.85em;font-weight:600;text-decoration:none;">Ver artigo →</a>
-    </div>]
+  2. SEÇÃO CRONOLOGIA (id="cronologia")
+  <div id="cronologia" style="margin-bottom:48px;">
+    <h2 style="color:#fff;font-size:1.5em;font-weight:700;border-left:4px solid ${corDestaque};padding-left:14px;margin-bottom:20px;">[Título da seção]</h2>
+    <div style="display:flex;flex-wrap:wrap;gap:16px;">
+      [5 cards — cada card: <div style="flex:1 1 240px;background:#1a1a1a;border-radius:10px;padding:20px;border-top:3px solid ${corDestaque};">
+        <h3 style="color:#fff;margin:0 0 8px;font-size:1em;font-weight:600;">[título]</h3>
+        <p style="color:#999;font-size:0.88em;margin:0 0 14px;line-height:1.5;">[descrição 1 linha]</p>
+        <a href="[url]" style="color:${corDestaque};font-size:0.85em;font-weight:600;text-decoration:none;">Ver artigo →</a>
+      </div>]
+    </div>
   </div>
-</div>
 
-3. SEÇÃO PERSONAGENS (id="personagens") — mesmo padrão, 6 cards
+  3. SEÇÃO PERSONAGENS (id="personagens") — mesmo padrão, 6 cards
 
-4. SEÇÃO UNIVERSO/LORE (id="multiverso") — mesmo padrão, 5 cards sobre lore/multiverso/universo expandido
+  4. SEÇÃO UNIVERSO/LORE (id="multiverso") — mesmo padrão, 5 cards sobre lore/multiverso/universo expandido
 
-5. SEÇÃO HQS (id="hqs") — mesmo padrão, 4 cards sobre histórias em quadrinhos essenciais
+  5. SEÇÃO HQS (id="hqs") — mesmo padrão, 4 cards sobre histórias em quadrinhos essenciais
 
-6. SEÇÃO TEORIAS E ANÁLISES (id="teorias") — mesmo padrão, 3 cards de análises editoriais únicas
+  6. SEÇÃO TEORIAS E ANÁLISES (id="teorias") — mesmo padrão, 3 cards de análises editoriais únicas
 
-7. FAQ (id="faq")
-<div id="faq" style="margin-bottom:48px;">
-  <h2 style="color:#fff;font-size:1.5em;border-left:4px solid ${corDestaque};padding-left:14px;margin-bottom:20px;">Perguntas Frequentes</h2>
-  [5 perguntas reais — cada uma: <details style="background:#1a1a1a;border-radius:8px;margin-bottom:10px;padding:16px 20px;">
-    <summary style="color:#fff;font-weight:600;cursor:pointer;font-size:0.95em;">[Pergunta?]</summary>
-    <p style="color:#bbb;margin:12px 0 0;font-size:0.9em;line-height:1.6;">[Resposta completa em 2-3 frases.]</p>
-  </details>]
-</div>
-
-8. HUBS RELACIONADOS
-<div style="margin-bottom:48px;">
-  <h2 style="color:#fff;font-size:1.5em;border-left:4px solid ${corDestaque};padding-left:14px;margin-bottom:20px;">Explore Outros Universos</h2>
-  <div style="display:flex;flex-wrap:wrap;gap:12px;">
-    [links para: DC, Star Wars, One Piece, Duna, Naruto, etc — excluindo o tópico atual
-    <a href="/[slug]/" style="background:#1a1a1a;color:#ccc;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600;border:1px solid #333;">🌐 [Nome]</a>]
+  7. FAQ (id="faq")
+  <div id="faq" style="margin-bottom:48px;">
+    <h2 style="color:#fff;font-size:1.5em;font-weight:700;border-left:4px solid ${corDestaque};padding-left:14px;margin-bottom:20px;">Perguntas Frequentes</h2>
+    [5 perguntas reais — cada uma: <details style="background:#1a1a1a;border-radius:8px;margin-bottom:10px;padding:16px 20px;">
+      <summary style="color:#fff;font-weight:600;cursor:pointer;font-size:0.95em;">[Pergunta?]</summary>
+      <p style="color:#bbb;margin:12px 0 0;font-size:0.9em;line-height:1.6;">[Resposta completa em 2-3 frases.]</p>
+    </details>]
   </div>
-</div>
 
-9. CTA NEWSLETTER
-<div style="background:linear-gradient(135deg,#1a1a1a,#111);border:1px solid #333;border-radius:12px;padding:40px 32px;text-align:center;margin-bottom:48px;">
-  <h3 style="color:#fff;font-size:1.4em;margin:0 0 10px;">📬 Recorte Insider</h3>
-  <p style="color:#999;margin:0 0 20px;">Receba cronologias, teorias e guias geek exclusivos toda semana.</p>
-  <a href="/newsletter/" style="background:${corDestaque};color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:700;font-size:1em;">Entrar no Recorte Insider</a>
-</div>
+  8. HUBS RELACIONADOS
+  <div style="margin-bottom:48px;">
+    <h2 style="color:#fff;font-size:1.5em;font-weight:700;border-left:4px solid ${corDestaque};padding-left:14px;margin-bottom:20px;">Explore Outros Universos</h2>
+    <div style="display:flex;flex-wrap:wrap;gap:12px;">
+      [links para: DC, Star Wars, One Piece, Duna, Naruto, etc — excluindo o tópico atual
+      <a href="/[slug]/" style="background:#1a1a1a;color:#ccc;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600;border:1px solid #333;">🌐 [Nome]</a>]
+    </div>
+  </div>
+
+  9. CTA NEWSLETTER
+  <div style="background:linear-gradient(135deg,#1a1a1a,#111);border:1px solid #333;border-radius:12px;padding:40px 32px;text-align:center;margin-bottom:16px;">
+    <h3 style="color:#fff;font-size:1.4em;margin:0 0 10px;">📬 Recorte Insider</h3>
+    <p style="color:#999;margin:0 0 20px;">Receba cronologias, teorias e guias geek exclusivos toda semana.</p>
+    <a href="/newsletter/" style="background:${corDestaque};color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:700;font-size:1em;">Entrar no Recorte Insider</a>
+  </div>
+
+</div><!-- fim wrapper escuro -->
 
 SCHEMA MARKUP — adicionar no final (JSON-LD é permitido pelo WordPress):
 - CollectionPage com name, description, url, hasPart dos posts reais
