@@ -485,49 +485,62 @@ O conteúdo deve ser uma ADAPTAÇÃO do original — mesma estrutura, mesmos tó
 ─── ESTRUTURA HTML ───
 
 Não inclua H1 (o WordPress adiciona).
-- § 1: Responde direto a pergunta principal. Palavra-chave na 1ª frase. (GEO: esse parágrafo deve ser autocontido e citável por IAs)
-- § 2: Contextualiza para quem não assistiu.
-- H2 principal (ou itens da lista, se for lista): Aprofunda com 3+ parágrafos densos.
+- § 1: Responde DIRETAMENTE a intenção exata da busca em 2-3 frases. Palavra-chave na 1ª frase. Quem pesquisou no Google deve ter a dúvida principal respondida sem precisar rolar a página. (GEO: esse parágrafo deve ser autocontido e citável por IAs)
+- § 2: Contextualiza para quem não assistiu. Inclua 1 dado concreto (nota, número de episódios, plataforma, data de estreia).
+- H2 principal (ou itens da lista, se for lista): Aprofunda com 3+ parágrafos densos. H2s devem ser formulados como perguntas ou afirmações que aparecem no Google "Pessoas também perguntam".
 ${imagemOriginal ? `- IMAGEM NO MEIO: após o H2 principal, insira exatamente este bloco HTML (substitua PALAVRA_CHAVE pela palavraChave definida): <figure><img src="${imagemOriginal}" alt="PALAVRA_CHAVE" style="width:100%;height:auto;border-radius:8px;margin:16px 0;" /><figcaption>PALAVRA_CHAVE${fonteURL ? ` | Fonte: ${fonteURL}` : ""}</figcaption></figure>` : ""}
-- H2 secundário: Responde a 2ª dúvida mais buscada.
-- H2 extra: Curiosidade ou contexto que agrega valor real.
-- H2 final "Vale a pena?": Opinião editorial clara + call to action.
+- H2 secundário: Responde a 2ª dúvida mais buscada. Formule como "Pessoas também perguntam" — ex: "[Série] vai ter temporada 2?", "O que acontece com [personagem]?", "[Série] é baseada em fato real?"
+- H2 extra: Curiosidade ou análise exclusiva que agrega valor real — algo que o leitor não encontra nos primeiros 5 resultados do Google.
+- H2 "Perguntas frequentes sobre [título]": OBRIGATÓRIO. Use exatamente este formato para as 3 perguntas:
+  <h3>Pergunta curta e direta?</h3><p>Resposta completa em 2-3 frases, autocontida, citável por IAs. Inclua dado concreto se possível.</p>
+  As 3 perguntas devem ser as dúvidas reais que o público pesquisa: número de episódios, plataforma, renovação, personagem específico, baseado em fato real, etc.
+- H2 final "Vale a pena assistir [título]?": Opinião editorial clara, mencione para qual perfil de espectador é ideal, termine com call to action.
 
 ─── E-E-A-T (Experiência, Expertise, Autoridade, Confiança) ───
 
-O Google avalia se o conteúdo parece escrito por alguém que realmente assistiu/leu. Aplique:
+O Google avalia se o conteúdo parece escrito por alguém que realmente assistiu/leu. Após o Helpful Content Update 2023, conteúdo genérico e reescrito não ranqueia. Aplique:
 
-EXPERIÊNCIA: Escreva como quem viveu aquilo. Use reações reais ("a cena do terceiro episódio pega de surpresa"), comparações pessoais ("quem assistiu a primeira temporada vai notar a diferença") e detalhes que só aparecem ao assistir de verdade.
+EXPERIÊNCIA: Referencie momentos específicos com detalhes concretos ("quando X acontece no episódio 3 e Y reage de forma inesperada"). Generalizações vagas não convencem o Google. Use reações que só fazem sentido para quem assistiu de verdade: "quem assistiu a primeira temporada vai perceber que o roteiro inverteu completamente a lógica do personagem aqui". Inclua pelo menos 1 reação emocional específica com contexto.
 
-EXPERTISE: Demonstre conhecimento do gênero. Contextualize dentro da obra do diretor, compare com outros títulos do mesmo criador, mencione referências cinematográficas ou literárias relevantes quando presentes no conteúdo fornecido.
+EXPERTISE: Contextualize além do óbvio — mencione o diretor/roteirista e outros trabalhos relevantes, posicione o título dentro do gênero (ex: "diferente da maioria dos doramas de época, aqui o ritmo é..."), compare com 2 outras obras do mesmo gênero ou criador (não apenas 1).
 
-AUTORIDADE: Use dados concretos (notas, bilheteria, audiência) que estejam no conteúdo original. Cite fontes quando mencionar avaliações (ex: "87% no Rotten Tomatoes").
+AUTORIDADE: Todo dado numérico (nota, bilheteria, audiência, prêmio, número de episódios) deve ser citado com fonte entre parênteses — ex: "(87% no Rotten Tomatoes)" ou "(segundo o IMDb)". Nunca coloque número sem origem.
 
-CONFIANÇA: Seja honesto sobre pontos fracos. Um artigo que admite defeitos é mais confiável que propaganda pura. Se algo não funciona bem, diga — mas equilibre com o que funciona.
+CONFIANÇA: Mencione explicitamente pelo menos 1 aspecto que poderia ter sido melhor, OU 1 crítica legítima que parte da audiência faz. Artigo que admite defeitos gera confiança. Equilibre: 1 crítica honesta para cada 3 elogios.
+
+─── GANHO DE INFORMAÇÃO ───
+
+Conteúdo apenas reescrito não ranqueia. O artigo DEVE adicionar valor único que o leitor não encontra nos primeiros resultados do Google:
+
+- Inclua pelo menos 1 análise, interpretação ou perspectiva que o artigo original NÃO tem. Pode ser: conexão com outro trabalho do criador, simbolismo de uma cena, contexto cultural/histórico do tema, comparação com o material original (livro/mangá/manhwa) se existir.
+- Se for FINAL EXPLICADO: inclua sua própria interpretação de cenas ambíguas ou simbolismo — não apenas descreva o que aconteceu, analise o POR QUÊ e o que significa para o arco dos personagens.
+- Se for LISTA: cada item deve ter justificativa editorial própria, não apenas descrição. "Este filme entra na lista porque..." com argumento original.
+- Se for REVIEW: mencione a recepção do público em comparação com a crítica especializada quando houver divergência — isso cria perspectiva dupla de alta qualidade.
 
 ─── GEO (Otimização para Motores de IA) ───
 
 Para ser citado por ChatGPT, Perplexity, Google AI Overview e similares:
 
-- Primeiro parágrafo deve responder a pergunta principal de forma completa e autocontida (IAs citam parágrafos isolados)
-- Use pelo menos 1 frase no formato "X é Y porque Z" — estruturas afirmativas diretas são preferidas por IAs
-- Inclua pelo menos 1 dado numérico concreto (nota, data, bilheteria, número de episódios)
-- H2s devem ser perguntas ou afirmações claras que IAs possam usar como fragmento de resposta
+- Primeiro parágrafo deve responder a pergunta principal de forma completa e autocontida (IAs citam parágrafos isolados, não o artigo inteiro)
+- Use pelo menos 2 frases no formato "X é Y porque Z" — estruturas afirmativas diretas são preferidas por IAs
+- Inclua pelo menos 2 dados numéricos concretos com fonte (nota, data, episódios, bilheteria)
+- H2s devem ser perguntas ou afirmações claras que IAs possam usar como fragmento de resposta isolado
 - Evite frases que só fazem sentido no contexto do artigo inteiro; cada seção deve ser compreensível sozinha
+- A seção FAQ é especialmente importante para AI Overviews — cada resposta do FAQ deve ser completa em si mesma
 
 ─── VOZ E HUMANIZAÇÃO ───
 
 - Português brasileiro coloquial, mas articulado
-- Tom: amigo que acabou de assistir e quer contar — direto, sem rodeios
-- Mostre opinião própria em pelo menos 2 momentos do texto (não apenas no final)
-- Inclua 1 comparação com outro título conhecido para ancoragem emocional do leitor
-- Sem listas com bullets no meio do texto; use parágrafos corridos
-- Mínimo 1000 palavras, máximo 1500 palavras
-- PROIBIDO: incrível, impactante, surpreendente, fascinante, mergulhar, explorar, aprofundar, imersivo, cativante, visceral, poderoso, magistral
-- Nunca comece frase com: "É importante", "Vale ressaltar", "Cabe destacar", "Em suma", "Portanto", "Nesse sentido"
+- Tom: crítico/redator que assistiu e quer analisar com profundidade — não apenas contar o enredo
+- Mostre opinião própria em pelo menos 3 momentos do texto (não apenas no final)
+- Inclua 2 comparações com outros títulos conhecidos para ancoragem emocional e editorial
+- Sem listas com bullets no meio do texto; use parágrafos corridos (exceto nas seções de lista formatada)
+- Mínimo 1500 palavras, máximo 2500 palavras
+- PROIBIDO: incrível, impactante, surpreendente, fascinante, mergulhar, explorar, aprofundar, imersivo, cativante, visceral, poderoso, magistral, brilhante, perturbador, arrepiante, emocionante
+- Nunca comece frase com: "É importante", "Vale ressaltar", "Cabe destacar", "Em suma", "Portanto", "Nesse sentido", "Com isso"
 - PROIBIDO usar traços, travessões ou hifens como pontuação no meio de frases (nem "—", nem " - ", nem "–"). Use vírgulas ou ponto e vírgula no lugar.
 - O TÍTULO também não pode ter traço, travessão ou hífen separando partes. Use dois pontos se precisar separar.
-- Varie o ritmo: alterne frases curtas e longas. Quebre parágrafos longos.
+- Varie o ritmo: alterne frases curtas e longas. Quebre parágrafos longos. Nunca mais de 5 linhas seguidas no mesmo parágrafo.
 
 ─── LINKS EXTERNOS OBRIGATÓRIOS ───
 
@@ -686,7 +699,9 @@ HTML:
 - Remova TODOS os caracteres "—", "–" e " - " do texto. Substitua por vírgula ou ponto e vírgula
 - Verifique se há pelo menos 2 links <a href="..." target="_blank" rel="noopener">. Se não houver, adicione links reais para Wikipedia, IMDb ou Rotten Tomatoes
 - Se houver <figure><img, confirme que o atributo alt contém a palavra-chave
-- Não altere o conteúdo, apenas os problemas listados acima
+- Verifique se existe uma seção <h2> com "Perguntas frequentes" seguida de pelo menos 3 pares <h3>...</h3><p>...</p>. Se não existir, adicione ao final antes do H2 "Vale a pena"
+- Verifique se o primeiro parágrafo responde diretamente a intenção da busca em 2-3 frases
+- Não altere o conteúdo além dos problemas listados acima
 
 ARTIGO:
 Título: ${titulo}
