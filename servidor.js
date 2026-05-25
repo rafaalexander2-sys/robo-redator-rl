@@ -561,7 +561,7 @@ Retorne APENAS JSON válido sem markdown. CRÍTICO: o campo html deve ser uma st
       try {
         console.log("🤖 Tentando Anthropic Claude...");
         const message = await anthropic.messages.create({
-          model: "claude-haiku-4-5",
+          model: "claude-haiku-4-5-20251001",
           max_tokens: 4000,
           system: systemPrompt,
           messages: [{ role: "user", content: conteudoParaIA }]
@@ -706,7 +706,7 @@ Retorne APENAS este JSON válido sem markdown:
   try {
     console.log("🔍 Revisando artigo:", titulo);
     const message = await anthropic.messages.create({
-      model: "claude-sonnet-4-6",
+      model: "claude-haiku-4-5-20251001",
       max_tokens: 5000,
       messages: [{ role: "user", content: promptRevisor }]
     });
