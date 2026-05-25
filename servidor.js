@@ -646,7 +646,7 @@ Retorne APENAS JSON válido sem markdown. CRÍTICO: o campo html deve ser uma st
     parsed.slug = sanitizarSlug(parsed.slug, 30);
     if (parsed.metaDescription?.length > 150) parsed.metaDescription = truncarNaPalavra(parsed.metaDescription, 147);
     parsed.palavraChave = parsed.palavraChave?.trim() || "";
-    return { tipo: "post", blogNome: blog.nome, modeloUsado, imagemArtigoUrl: imagemOriginal, ...parsed, blogId };
+    return { tipo: "post", blogNome: blog.nome, imagemArtigoUrl: imagemOriginal, ...parsed, blogId, modeloUsado };
   }
 
   return { tipo: "erro", html: "<p>⚠️ Não foi possível gerar o artigo. O modelo retornou uma resposta inválida. Tente novamente.</p>" };
