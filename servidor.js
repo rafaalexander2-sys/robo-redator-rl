@@ -551,6 +551,151 @@ Retorne APENAS JSON válido:
   return { tipo: "cluster", cluster, topico, blogId };
 }
 
+// ─── HUB SEMÂNTICO ───
+app.post("/api/hub", (req, res) => {
+  const { topico, blogId } = req.body;
+  if (!topico) return res.status(400).json({ erro: "topico obrigatório" });
+  const jobId = Date.now().toString();
+  jobs.set(jobId, { status: "pending", criadoEm: Date.now() });
+  res.json({ jobId });
+  gerarHub(topico, blogId)
+    .then(result => jobs.set(jobId, { status: "done", result, criadoEm: Date.now() }))
+    .catch(err => jobs.set(jobId, { status: "error", erro: err.message, criadoEm: Date.now() }));
+});
+
+async function gerarHub(topico, blogId) {
+  const blog = getBlog(blogId);
+  const topicoSlug = topico.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const topicoTitulo = topico.charAt(0).toUpperCase() + topico.slice(1);
+
+  // Buscar posts existentes sobre o tópico
+  let postsExistentes = [];
+  try {
+    const res = await fetch(
+      `${blog.url}/wp-json/wp/v2/posts?search=${encodeURIComponent(topico)}&per_page=30&_fields=title,link,excerpt,slug&status=publish`,
+      { signal: AbortSignal.timeout(10000) }
+    );
+    const posts = await res.json();
+    if (Array.isArray(posts)) postsExistentes = posts.map(p => ({
+      titulo: p.title?.rendered?.replace(/&amp;/g, "&").replace(/&#(\d+);/g, (_, c) => String.fromCharCode(c)) || "",
+      url: p.link || "",
+      excerpt: p.excerpt?.rendered?.replace(/<[^>]+>/g, "").replace(/\[&hellip;\]/g, "...").trim().slice(0, 120) || ""
+    }));
+  } catch { /* continua sem posts */ }
+
+  console.log(`🗂️ Hub "${topico}": ${postsExistentes.length} posts encontrados`);
+
+  // Gerar HTML do hub com Claude
+  const promptHub = `Você é um especialista em SEO editorial. Crie o HTML completo de uma HUB PAGE semântica para "${topicoTitulo}" no blog ${blog.nome} (${blog.url}).
+
+POSTS EXISTENTES no blog sobre este tópico (use os links reais quando relevante):
+${postsExistentes.length > 0 ? postsExistentes.map(p => `- ${p.titulo}: ${p.url}`).join("\n") : "Nenhum ainda — use links relativos como /${topicoSlug}/[nome-artigo]/ como placeholder"}
+
+ESTRUTURA OBRIGATÓRIA — gere HTML completo com estas seções:
+
+1. HERO: título "Universo ${topicoTitulo}", subtítulo descritivo, navegação âncora para as seções (#cronologia #personagens #multiverso #hqs #teorias #faq)
+
+2. CRONOLOGIA (#cronologia): 5 cards com título, descrição 1 linha, link
+
+3. PERSONAGENS (#personagens): 6 cards de personagens principais com título, descrição 1 linha, link
+
+4. MULTIVERSO (#multiverso): 4-5 cards sobre lore/universo expandido
+
+5. HQS (#hqs): 4-5 cards sobre histórias em quadrinhos essenciais
+
+6. TEORIAS E ANÁLISES (#teorias): 3-4 cards de análises editoriais
+
+7. FAQ (#faq): accordion com 5 perguntas reais que o público pesquisa sobre ${topicoTitulo} (formato <details><summary>Pergunta?</summary><p>Resposta completa.</p></details>)
+
+8. HUBS RELACIONADOS: links para outros universos (DC, Star Wars, etc.)
+
+9. CTA NEWSLETTER: "Receba cronologias, teorias e guias geek exclusivos — Recorte Insider"
+
+REGRAS DE ESTILO (inline CSS + bloco <style>):
+- Dark theme: fundo #0d0d0d e #1a1a1a
+- Cor de destaque: #e23636 (vermelho Marvel)
+- Cards com border-radius 10px, hover sutil
+- Grid responsivo (auto-fill, minmax 260px)
+- Hero com gradiente escuro, texto branco
+- Tipografia clara e legível
+- Botões âncora estilo pill no hero
+- Parece plataforma de mídia, NÃO blog tradicional
+- Lazy load: adicionar loading="lazy" em todas as imgs
+
+SCHEMA MARKUP — adicionar no final do HTML:
+- CollectionPage com name, description, url, hasPart (lista dos posts reais se existirem)
+- FAQPage com as 5 perguntas do accordion
+- BreadcrumbList: Blog > ${topicoTitulo}
+
+IMPORTANTE:
+- Use os links REAIS dos posts existentes fornecidos acima quando couber
+- Para artigos que não existem ainda, use links relativos com slug descritivo
+- HTML deve ser limpo, semântico, sem JS complexo
+- Retorne APENAS o HTML, sem explicações, sem markdown, sem \`\`\``;
+
+  const message = await anthropic.messages.create({
+    model: "claude-haiku-4-5-20251001",
+    max_tokens: 8000,
+    messages: [{ role: "user", content: promptHub }]
+  });
+
+  let htmlHub = message.content[0].text.trim();
+  // Remove markdown code fences if present
+  htmlHub = htmlHub.replace(/^```html?\n?/i, "").replace(/\n?```$/i, "").trim();
+
+  // Publicar como WordPress PAGE
+  const wpRes = await fetch(`${blog.url}/wp-json/wp/v2/pages`, {
+    method: "POST",
+    headers: {
+      "Authorization": `Basic ${blog.auth}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      title: `Universo ${topicoTitulo}`,
+      content: htmlHub,
+      status: "publish",
+      slug: topicoSlug,
+      excerpt: `Hub editorial completo sobre ${topicoTitulo}: cronologia, personagens, multiverso, HQs, teorias e FAQs.`,
+      meta: {
+        rank_math_focus_keyword: topicoTitulo,
+        rank_math_description: `Tudo sobre ${topicoTitulo}: cronologia completa, personagens explicados, multiverso, HQs essenciais e análises. O guia definitivo do Recorte Lírico.`,
+        rank_math_title: `Universo ${topicoTitulo}: Guia Completo, Cronologia e Personagens`,
+        rank_math_robots: "index follow"
+      }
+    })
+  });
+
+  const wpData = await wpRes.json();
+
+  if (!wpData.link) {
+    // If page already exists (slug conflict), try to update
+    if (wpData.code === "rest_post_invalid_field" || wpData.status === 400 || (wpData.message && wpData.message.includes("slug"))) {
+      // Try creating with modified slug
+      const wpRes2 = await fetch(`${blog.url}/wp-json/wp/v2/pages`, {
+        method: "POST",
+        headers: {
+          "Authorization": `Basic ${blog.auth}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          title: `Universo ${topicoTitulo}`,
+          content: htmlHub,
+          status: "publish",
+          slug: `${topicoSlug}-hub`,
+          excerpt: `Hub editorial completo sobre ${topicoTitulo}.`,
+        })
+      });
+      const wpData2 = await wpRes2.json();
+      if (wpData2.link) {
+        return { tipo: "hub", url: wpData2.link, topico: topicoTitulo, posts: postsExistentes.length };
+      }
+    }
+    throw new Error(wpData.message || "Falha ao criar página no WordPress");
+  }
+
+  return { tipo: "hub", url: wpData.link, topico: topicoTitulo, posts: postsExistentes.length };
+}
+
 async function processarChat(mensagem, blogId) {
   const blog = getBlog(blogId);
   console.log("💬 Mensagem:", mensagem, "| Blog:", blog.nome);

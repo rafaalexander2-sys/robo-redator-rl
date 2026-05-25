@@ -15,6 +15,7 @@ export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial
   const [sessaoId] = useState(sessaoInicial?.id || Date.now());
   const enviandoRef = useRef(false);
   const [modoCluster, setModoCluster] = useState(false);
+  const [modoHub, setModoHub] = useState(false);
 
   useEffect(() => {
     if (trendUrl && !carregando && !enviandoRef.current) {
@@ -149,6 +150,56 @@ export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial
     enviandoRef.current = false;
   }
 
+  async function enviarHub() {
+    if (!mensagem || carregando || enviandoRef.current) return;
+    const texto = mensagem;
+    setMensagem("");
+    enviandoRef.current = true;
+    setCarregando(true);
+    const novo = [...historico, { tipo: "user", texto: `🌐 Hub: ${texto}` }];
+    setHistorico(novo);
+
+    try {
+      const response = await fetch(`${API}/api/hub`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ topico: texto, blogId })
+      });
+      if (!response.ok) throw new Error(`Servidor retornou ${response.status}`);
+      const { jobId } = await response.json();
+      let tentativas = 0;
+      await new Promise((resolve) => {
+        const intervalo = setInterval(async () => {
+          tentativas++;
+          try {
+            const statusRes = await fetch(`${API}/api/job/${jobId}`);
+            const job = await statusRes.json();
+            if (job.status === "done") {
+              clearInterval(intervalo);
+              const atualizado = [...novo, { ...job.result }];
+              setHistorico(atualizado);
+              salvarSessao(atualizado);
+              resolve();
+            } else if (job.status === "error") {
+              clearInterval(intervalo);
+              setHistorico([...novo, { tipo: "bot", html: `Erro: ${job.erro}` }]);
+              resolve();
+            } else if (tentativas >= 60) {
+              clearInterval(intervalo);
+              setHistorico([...novo, { tipo: "bot", html: "⚠️ Timeout. Tente novamente." }]);
+              resolve();
+            }
+          } catch { if (tentativas >= 60) { clearInterval(intervalo); resolve(); } }
+        }, 2000);
+      });
+    } catch (err) {
+      setHistorico([...novo, { tipo: "bot", html: `Erro: ${err.message}` }]);
+    }
+
+    setCarregando(false);
+    enviandoRef.current = false;
+  }
+
   async function revisar(post) {
     setProcessando("revisar");
     try {
@@ -245,6 +296,24 @@ export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial
                 borderRadius: 12, maxWidth: "70%", fontSize: 14, marginLeft: "auto", wordBreak: "break-word"
               }}>
                 {m.texto}
+              </div>
+            )}
+
+            {m.tipo === "hub" && (
+              <div style={{ background: "#1a1a1a", borderRadius: 12, overflow: "hidden" }}>
+                <div style={{ padding: "16px 20px", background: "#1a0505", borderBottom: "1px solid #3a1010" }}>
+                  <span style={{ fontSize: 11, color: "#e23636", textTransform: "uppercase", letterSpacing: 1, fontWeight: "bold" }}>🌐 Hub Semântico Criado</span>
+                  <p style={{ margin: "6px 0 2px", fontSize: 15, fontWeight: "bold", color: "#fff" }}>Universo {m.topico}</p>
+                  <p style={{ margin: 0, fontSize: 12, color: "#888" }}>{m.posts} posts existentes linkados</p>
+                </div>
+                <div style={{ padding: "16px 20px" }}>
+                  <a href={m.url} target="_blank" rel="noopener" style={{ display: "inline-block", background: "#e23636", color: "#fff", padding: "10px 20px", borderRadius: 8, fontWeight: "bold", fontSize: 13, textDecoration: "none" }}>
+                    Ver hub no site →
+                  </a>
+                  <p style={{ margin: "12px 0 0", fontSize: 12, color: "#666" }}>
+                    Próximo passo: publique artigos de suporte usando o Modo Cluster e eles serão linkados automaticamente.
+                  </p>
+                </div>
               </div>
             )}
 
@@ -345,32 +414,38 @@ export default function Chat({ onPostGerado, blogId, onBlogChange, sessaoInicial
       <div style={{ padding: "12px 32px 24px", borderTop: "1px solid #1e1e1e" }}>
         <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
           <button
-            onClick={() => setModoCluster(false)}
-            style={{ padding: "5px 12px", borderRadius: 6, border: "1px solid #333", background: !modoCluster ? "#f5c518" : "#1a1a1a", color: !modoCluster ? "#000" : "#888", fontSize: 11, fontWeight: "bold", cursor: "pointer" }}
+            onClick={() => { setModoCluster(false); setModoHub(false); }}
+            style={{ padding: "5px 12px", borderRadius: 6, border: "1px solid #333", background: !modoCluster && !modoHub ? "#f5c518" : "#1a1a1a", color: !modoCluster && !modoHub ? "#000" : "#888", fontSize: 11, fontWeight: "bold", cursor: "pointer" }}
           >
             URL
           </button>
           <button
-            onClick={() => setModoCluster(true)}
+            onClick={() => { setModoCluster(true); setModoHub(false); }}
             style={{ padding: "5px 12px", borderRadius: 6, border: "1px solid #333", background: modoCluster ? "#f5c518" : "#1a1a1a", color: modoCluster ? "#000" : "#888", fontSize: 11, fontWeight: "bold", cursor: "pointer" }}
           >
             🗂️ Cluster
+          </button>
+          <button
+            onClick={() => { setModoHub(true); setModoCluster(false); }}
+            style={{ padding: "5px 12px", borderRadius: 6, border: "1px solid #333", background: modoHub ? "#e23636" : "#1a1a1a", color: modoHub ? "#fff" : "#888", fontSize: 11, fontWeight: "bold", cursor: "pointer" }}
+          >
+            🌐 Hub
           </button>
         </div>
         <div style={{ display: "flex", gap: 10 }}>
           <input
             value={mensagem}
             onChange={(e) => setMensagem(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && (modoCluster ? enviarCluster() : enviar())}
-            placeholder={modoCluster ? "Digite um tópico: ex: Evangelion, Breaking Bad..." : `Cole uma URL para o ${BLOGS.find(b => b.id === blogId)?.nome}...`}
-            style={{ flex: 1, padding: "14px 16px", background: "#141414", border: `1px solid ${modoCluster ? "#f5c518" : "#2a2a2a"}`, color: "#fff", borderRadius: 10, fontSize: 14, outline: "none" }}
+            onKeyDown={(e) => e.key === "Enter" && (modoHub ? enviarHub() : modoCluster ? enviarCluster() : enviar())}
+            placeholder={modoHub ? "Digite o universo: ex: Marvel, DC, Star Wars..." : modoCluster ? "Digite um tópico: ex: Evangelion..." : `Cole uma URL...`}
+            style={{ flex: 1, padding: "14px 16px", background: "#141414", border: `1px solid ${modoHub ? "#e23636" : modoCluster ? "#f5c518" : "#2a2a2a"}`, color: "#fff", borderRadius: 10, fontSize: 14, outline: "none" }}
           />
           <button
-            onClick={modoCluster ? enviarCluster : enviar}
+            onClick={modoHub ? enviarHub : modoCluster ? enviarCluster : enviar}
             disabled={carregando}
             style={{ background: "#f5c518", border: "none", padding: "14px 22px", borderRadius: 10, color: "#000", fontWeight: "bold", cursor: "pointer", fontSize: 14, opacity: carregando ? 0.6 : 1 }}
           >
-            {carregando ? "..." : (modoCluster ? "Mapear" : "Enviar")}
+            {carregando ? "..." : (modoHub ? "Criar Hub" : modoCluster ? "Mapear" : "Enviar")}
           </button>
         </div>
       </div>
