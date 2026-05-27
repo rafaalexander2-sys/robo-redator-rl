@@ -381,6 +381,12 @@ async function prepararPost(body) {
   conteudoLimpo = injetarLinksInternos(conteudoLimpo, postsRelacionados, titulo);
   console.log(`🔗 Links internos: ${postsRelacionados.length} posts encontrados`);
 
+  // CTA exclusivo Doramania
+  if (blogId === "doramania") {
+    conteudoLimpo += `\n<hr style="margin:32px 0;border:none;border-top:2px solid #e91e8c;"/>\n<p style="padding:16px 20px;background:#fff0f6;border-left:4px solid #e91e8c;border-radius:0 8px 8px 0;line-height:1.8;">Ei, você aí! Já curtiu esse blog? Não? Então corre e deixa seu like! E olha, se você quer estar sempre por dentro das últimas e mais empolgantes novidades, siga-nos nas redes sociais <strong>@doramaniaoficial</strong>. Assim, você não vai perder nenhum detalhe sensacional que temos para compartilhar!</p>`;
+    console.log("💖 CTA Doramania injetado");
+  }
+
   // Adicionar schema markup (Article + FAQPage se existir FAQ)
   const schema = gerarSchemaMarkup(titulo, conteudoLimpo, palavraChave, blog.nome, blog.url);
   conteudoLimpo = conteudoLimpo + schema;
@@ -796,13 +802,17 @@ async function processarChat(mensagem, blogId) {
 
   const categoriasDisponiveis = Object.keys(blog.categorias).join("|");
 
+  const instrucaoNomeOficial = blogId === "doramania"
+    ? `NOME OFICIAL (REGRA CRÍTICA DORAMANIA): PESQUISE e use o título oficial em português do Brasil do dorama/drama. Use sua capacidade de busca na web para verificar Netflix Brasil, Viki, Crunchyroll Brasil, Globoplay ou qualquer plataforma de streaming brasileira. Use SEMPRE o título PT-BR se existir. Exemplos: "My Demon"→"Meu Guardião Demoníaco", "Crash Landing on You"→"Pousei No Seu Coração", "Business Proposal"→"Uma Proposta de Negócios", "Hometown Cha-Cha-Cha"→"Amor em Sintonia", "Twenty-Five Twenty-One"→"Vinte e Cinco, Vinte e Um". Esta regra se aplica ao titulo, palavraChave, nomeBusca E ao conteúdo HTML. Use o título em inglês SOMENTE se não existir título PT-BR oficial em NENHUMA plataforma brasileira.`
+    : `NOME OFICIAL: Use o nome em português como divulgado no Brasil (Netflix, cinemas, etc). Se não souber, mantenha o inglês.`;
+
     const systemPrompt = `Você é um redator sênior de SEO e GEO para o blog ${blog.nome} (${blog.url}), ${blog.prompt}. Escreve artigos que ranqueiam no topo do Google Brasil, aparecem nos AI Overviews e são citados por IAs como ChatGPT, Perplexity e Gemini.
 
 REGRA ABSOLUTA: Use apenas fatos do conteúdo fornecido. Jamais invente nomes, datas ou eventos. Prefira omitir a inventar.
 
 ─── METADADOS ───
 
-NOME OFICIAL: Use o nome em português como divulgado no Brasil (Netflix, cinemas, etc). Se não souber, mantenha o inglês.
+${instrucaoNomeOficial}
 
 PALAVRA-CHAVE: Escolha o termo exato que o público brasileiro digita no Google para encontrar esse conteúdo. Siga esta ordem de prioridade:
 
