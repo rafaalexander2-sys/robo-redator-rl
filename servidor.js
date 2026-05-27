@@ -339,7 +339,9 @@ async function proximoHorarioDisponivel(blog) {
 }
 
 async function prepararPost(body) {
-  const { titulo, conteudo, slug, categoria, metaDescription, palavraChave, nomeBusca, nomeBuscaEN, blogId, imagemArtigoUrl } = body;
+  const { titulo, conteudo, slug, categoria, metaDescription, nomeBusca, nomeBuscaEN, blogId, imagemArtigoUrl } = body;
+  // Fallback: se o AI não gerou palavraChave, usa nomeBusca ou o início do título
+  const palavraChave = body.palavraChave?.trim() || nomeBusca?.trim() || titulo?.split(":")[0].trim().slice(0, 30) || "";
   const blog = getBlog(blogId);
   const categoriaId = getCategoriaId(blog, categoria);
   let conteudoLimpo = conteudo.replace(/<h1[^>]*>.*?<\/h1>/is, "");
@@ -399,10 +401,15 @@ async function prepararPost(body) {
 async function salvarMetaRankMath(blog, postId, palavraChave, titulo, metaDescription) {
   if (!postId || !palavraChave) return;
   try {
+    // Rank Math pode registrar via register_rest_field (campos no topo) OU
+    // register_post_meta (campos dentro de meta). Enviamos nos dois lugares.
     const res = await fetch(`${blog.url}/wp-json/wp/v2/posts/${postId}`, {
       method: "POST",
       headers: { "Authorization": `Basic ${blog.auth}`, "Content-Type": "application/json" },
       body: JSON.stringify({
+        rank_math_focus_keyword: palavraChave,
+        rank_math_description: metaDescription,
+        rank_math_title: titulo,
         meta: {
           rank_math_focus_keyword: palavraChave,
           rank_math_description: metaDescription,
@@ -412,8 +419,12 @@ async function salvarMetaRankMath(blog, postId, palavraChave, titulo, metaDescri
       })
     });
     const d = await res.json();
-    const saved = d.meta?.rank_math_focus_keyword;
-    console.log(`📊 RankMath meta: ${saved ? "✅ " + saved : "⚠️ campo não retornado (verifique registro REST API do Rank Math)"}`);
+    const kw = d.rank_math_focus_keyword || d.meta?.rank_math_focus_keyword;
+    if (kw) {
+      console.log(`✅ RankMath keyword confirmado: "${kw}"`);
+    } else {
+      console.log(`📊 RankMath: "${palavraChave}" enviado (HTTP ${res.status}) — ${d.code ? "erro: " + d.message : "sem confirmação no retorno, verificar no WP"}`);
+    }
   } catch (err) {
     console.log("⚠️ RankMath meta update error:", err.message);
   }
