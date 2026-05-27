@@ -389,6 +389,30 @@ async function prepararPost(body) {
   return { blog, titulo, conteudoLimpo, slug, categoriaId, metaDescription, palavraChave, mediaId };
 }
 
+// ─── RANK MATH META ───
+async function salvarMetaRankMath(blog, postId, palavraChave, titulo, metaDescription) {
+  if (!postId || !palavraChave) return;
+  try {
+    const res = await fetch(`${blog.url}/wp-json/wp/v2/posts/${postId}`, {
+      method: "POST",
+      headers: { "Authorization": `Basic ${blog.auth}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        meta: {
+          rank_math_focus_keyword: palavraChave,
+          rank_math_description: metaDescription,
+          rank_math_title: titulo,
+          rank_math_robots: "index follow"
+        }
+      })
+    });
+    const d = await res.json();
+    const saved = d.meta?.rank_math_focus_keyword;
+    console.log(`📊 RankMath meta: ${saved ? "✅ " + saved : "⚠️ campo não retornado (verifique registro REST API do Rank Math)"}`);
+  } catch (err) {
+    console.log("⚠️ RankMath meta update error:", err.message);
+  }
+}
+
 // ─── SCHEMA MARKUP ───
 function gerarSchemaMarkup(titulo, html, palavraChave, blogNome, blogUrl) {
   const schemas = [];
@@ -1140,6 +1164,7 @@ app.post("/api/publicar", async (req, res) => {
     const data = await wpRes.json();
     if (data.link) {
       console.log("✅ Publicado:", data.link);
+      await salvarMetaRankMath(post.blog, data.id, post.palavraChave, post.titulo, post.metaDescription);
       res.json({ sucesso: true, url: data.link });
     } else {
       res.json({ sucesso: false, erro: data.message });
@@ -1185,6 +1210,7 @@ app.post("/api/agendar", async (req, res) => {
     if (data.link) {
       const dataFormatada = new Date(dataAgendamento).toLocaleString("pt-BR");
       console.log("✅ Agendado para:", dataFormatada);
+      await salvarMetaRankMath(post.blog, data.id, post.palavraChave, post.titulo, post.metaDescription);
       res.json({ sucesso: true, url: data.link, agendadoPara: dataFormatada });
     } else {
       res.json({ sucesso: false, erro: data.message });
