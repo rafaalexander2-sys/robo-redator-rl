@@ -385,7 +385,7 @@ async function prepararPost(body) {
 
   // CTA exclusivo Doramania
   if (blogId === "doramania") {
-    conteudoLimpo += `\n<hr style="margin:32px 0;border:none;border-top:2px solid #e91e8c;"/>\n<p style="padding:16px 20px;background:#fff0f6;border-left:4px solid #e91e8c;border-radius:0 8px 8px 0;line-height:1.8;">Ei, você aí! Já curtiu esse blog? Não? Então corre e deixa seu like! E olha, se você quer estar sempre por dentro das últimas e mais empolgantes novidades, siga-nos nas redes sociais <strong>@doramaniaoficial</strong>. Assim, você não vai perder nenhum detalhe sensacional que temos para compartilhar!</p>`;
+    conteudoLimpo += `\n<hr style="margin:32px 0;border:none;border-top:2px solid #e91e8c;"/>\n<p style="padding:16px 20px;background:#fff0f6;border-left:4px solid #e91e8c;border-radius:0 8px 8px 0;line-height:1.8;">Ei, você aí! Já curtiu esse blog? Não? Então corre e deixa seu like! E olha, se você quer estar sempre por dentro das últimas e mais empolgantes novidades, siga-nos nas redes sociais <a href="https://www.instagram.com/doramaniaoficial/" target="_blank" rel="noopener"><strong>@doramaniaoficial</strong></a>. Assim, você não vai perder nenhum detalhe sensacional que temos para compartilhar!</p>`;
     console.log("💖 CTA Doramania injetado");
   }
 
