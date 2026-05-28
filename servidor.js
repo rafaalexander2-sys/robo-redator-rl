@@ -401,8 +401,6 @@ async function prepararPost(body) {
 async function salvarMetaRankMath(blog, postId, palavraChave, titulo, metaDescription) {
   if (!postId || !palavraChave) return;
   try {
-    // Rank Math pode registrar via register_rest_field (campos no topo) OU
-    // register_post_meta (campos dentro de meta). Enviamos nos dois lugares.
     const res = await fetch(`${blog.url}/wp-json/wp/v2/posts/${postId}`, {
       method: "POST",
       headers: { "Authorization": `Basic ${blog.auth}`, "Content-Type": "application/json" },
@@ -413,20 +411,23 @@ async function salvarMetaRankMath(blog, postId, palavraChave, titulo, metaDescri
         meta: {
           rank_math_focus_keyword: palavraChave,
           rank_math_description: metaDescription,
-          rank_math_title: titulo,
-          rank_math_robots: "index follow"
+          rank_math_title: titulo
         }
       })
     });
     const d = await res.json();
-    const kw = d.rank_math_focus_keyword || d.meta?.rank_math_focus_keyword;
-    if (kw) {
-      console.log(`✅ RankMath keyword confirmado: "${kw}"`);
-    } else {
-      console.log(`📊 RankMath: "${palavraChave}" enviado (HTTP ${res.status}) — ${d.code ? "erro: " + d.message : "sem confirmação no retorno, verificar no WP"}`);
-    }
+    console.log(`📊 RankMath [${blog.nome}] HTTP ${res.status} | meta: ${JSON.stringify(d.meta || {}).substring(0, 400)}`);
+    if (d.code) console.log(`❌ RankMath erro WP: ${d.code} — ${d.message}`);
+
+    // GET de verificação para confirmar o que ficou salvo no banco
+    const vRes = await fetch(`${blog.url}/wp-json/wp/v2/posts/${postId}?context=edit&_fields=id,meta`, {
+      headers: { "Authorization": `Basic ${blog.auth}` },
+      signal: AbortSignal.timeout(8000)
+    });
+    const v = await vRes.json();
+    console.log(`🔍 RankMath verificação [${blog.nome}]: ${JSON.stringify(v.meta || v).substring(0, 400)}`);
   } catch (err) {
-    console.log("⚠️ RankMath meta update error:", err.message);
+    console.log("⚠️ RankMath meta error:", err.message);
   }
 }
 
